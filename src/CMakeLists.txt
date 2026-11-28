@@ -82,9 +82,9 @@ set(SOURCE_CODE
 )
 
 set(VULKAN_SOURCES
-    "renderer/vulkan/vk_device.cpp"
-    "renderer/vulkan/vk_driver.cpp"
-    "renderer/vulkan/vk_driver.hpp"
+    "renderer/vulkan/driver/vk_device.cpp"
+    "renderer/vulkan/driver/vk_driver.hpp"
+    "renderer/vulkan/driver/vk_instance.cpp"
     "renderer/vulkan/vk_renderer_impl.cpp"
     "renderer/vulkan/vk_renderer_impl.hpp"
     "renderer/vulkan/vk_vma.cpp"

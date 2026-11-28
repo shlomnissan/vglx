@@ -10,7 +10,7 @@
 #include "vglx/core/renderer.hpp"
 #include "vglx/core/window.hpp"
 
-#include "renderer/vulkan/vk_driver.hpp"
+#include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <expected>
 #include <string>

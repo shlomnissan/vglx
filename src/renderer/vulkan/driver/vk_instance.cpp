@@ -5,7 +5,7 @@
 ===========================================================================
 */
 
-#include "renderer/vulkan/vk_driver.hpp"
+#include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
 #include <format>
@@ -183,12 +183,6 @@ auto vk_create_instance(std::span<const char* const> extensions) -> std::expecte
     return instance;
 }
 
-auto vk_destroy_surface(VkInstance instance, VkSurfaceKHR surface) -> void {
-    if (instance != VK_NULL_HANDLE && surface != VK_NULL_HANDLE) {
-        vkDestroySurfaceKHR(instance, surface, nullptr);
-    }
-}
-
 auto vk_destroy_instance(VulkanInstance& instance) -> void {
     if (instance.debug_messenger != VK_NULL_HANDLE) {
         vkDestroyDebugUtilsMessengerEXT(instance.handle, instance.debug_messenger, nullptr);
@@ -199,6 +193,12 @@ auto vk_destroy_instance(VulkanInstance& instance) -> void {
     }
 
     instance = {};
+}
+
+auto vk_destroy_surface(VkInstance instance, VkSurfaceKHR surface) -> void {
+    if (instance != VK_NULL_HANDLE && surface != VK_NULL_HANDLE) {
+        vkDestroySurfaceKHR(instance, surface, nullptr);
+    }
 }
 
 }
