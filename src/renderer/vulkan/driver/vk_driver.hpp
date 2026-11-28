@@ -63,9 +63,20 @@ struct VulkanSwapchain {
     VkExtent2D extent {};
 };
 
+struct VulkanSwapchainCreateInfo {
+    const VulkanDevice& device;
+    VkSurfaceKHR surface;
+    VkExtent2D extent;
+    VkSwapchainKHR old_swapchain = VK_NULL_HANDLE;
+};
+
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
 [[nodiscard]] auto vk_create_device(VkInstance instance, VkSurfaceKHR surface) -> std::expected<VulkanDevice, std::string>;
+
+[[nodiscard]] auto vk_create_swapchain(const VulkanSwapchainCreateInfo& create_info) -> std::expected<VulkanSwapchain, std::string>;
+
+auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void;
 
 auto vk_destroy_device(VulkanDevice& device) -> void;
 

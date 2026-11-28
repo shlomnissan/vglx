@@ -66,6 +66,7 @@ private:
 
     VulkanInstance instance_;
     VulkanDevice device_;
+    VulkanSwapchain swapchain_;
 
     VkSurfaceKHR surface_ {VK_NULL_HANDLE};
 

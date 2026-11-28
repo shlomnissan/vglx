@@ -19,32 +19,52 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     }
 
     const auto extensions = window.GetRequiredVulkanExtensions();
-    if (!extensions) {
+    if (!extensions.has_value()) {
         return std::unexpected(extensions.error());
     }
 
-    auto instance = vk_create_instance(*extensions);
-    if (!instance) {
+    auto instance = vk_create_instance(extensions.value());
+    if (instance.has_value()) {
+        instance_ = std::move(instance.value());
+    } else {
         return std::unexpected(instance.error());
     }
 
-    auto surface = window.CreateVulkanSurface(instance->handle);
-    if (!surface) {
-        vk_destroy_instance(*instance);
+    auto surface = window.CreateVulkanSurface(instance_.handle);
+    if (surface.has_value()) {
+        surface_ = std::move(surface.value());
+    } else {
+        vk_destroy_instance(instance_);
         return std::unexpected(surface.error());
     }
 
-    auto device = vk_create_device(instance->handle, *surface);
-    if (!device) {
-        vk_destroy_surface(instance->handle, *surface);
-        vk_destroy_instance(*instance);
+    auto device = vk_create_device(instance_.handle, surface_);
+    if (device.has_value()) {
+        device_ = std::move(device.value());
+    } else {
+        vk_destroy_surface(instance_.handle, surface_);
+        vk_destroy_instance(instance_);
         return std::unexpected(device.error());
     }
 
-    instance_ = *instance;
-    surface_ = *surface;
-    device_ = *device;
-    window_ = &window;
+    auto swapchain = vk_create_swapchain({
+        .device = device_,
+        .surface = surface_,
+        .extent = {
+            static_cast<uint32_t>(window.framebuffer_width),
+            static_cast<uint32_t>(window.framebuffer_height)
+        }
+    });
+
+    if (swapchain.has_value()) {
+        swapchain_ = std::move(swapchain.value());
+        window_ = &window;
+    } else {
+        vk_destroy_device(device_);
+        vk_destroy_surface(instance_.handle, surface_);
+        vk_destroy_instance(instance_);
+        return std::unexpected(swapchain.error());
+    }
 
     return {};
 }
@@ -66,6 +86,10 @@ auto Renderer::Impl::SetExposure(float exposure) -> void {}
 auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 
 Renderer::Impl::~Impl() {
+    if (swapchain_.handle != VK_NULL_HANDLE) {
+        vk_destroy_swapchain(device_, swapchain_);
+    }
+
     vk_destroy_device(device_);
     vk_destroy_surface(instance_.handle, surface_);
     vk_destroy_instance(instance_);
