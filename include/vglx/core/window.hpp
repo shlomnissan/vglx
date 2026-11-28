@@ -185,6 +185,9 @@ public:
      */
     [[nodiscard]] auto AspectRatio() const -> float;
 
+    /// @brief Returns whether vertical sync was requested for this window.
+    [[nodiscard]] auto VSync() const -> bool;
+
     /**
      * @brief Updates the window title.
      *

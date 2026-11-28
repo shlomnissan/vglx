@@ -67,6 +67,10 @@ auto Window::AspectRatio() const -> float {
          static_cast<float>(impl_->window_height);
 };
 
+auto Window::VSync() const -> bool {
+    return impl_->GetVSync();
+}
+
 auto Window::SetTitle(std::string_view title) -> void {
     impl_->SetTitle(title);
 }
