@@ -32,17 +32,17 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
     auto surface = window.CreateVulkanSurface(instance_.handle);
     if (surface.has_value()) {
-        surface_ = std::move(surface.value());
+        surface_ = vk_create_surface(surface.value());
     } else {
         vk_destroy_instance(instance_);
         return std::unexpected(surface.error());
     }
 
-    auto device = vk_create_device(instance_.handle, surface_);
+    auto device = vk_create_device(instance_, surface_);
     if (device.has_value()) {
         device_ = std::move(device.value());
     } else {
-        vk_destroy_surface(instance_.handle, surface_);
+        vk_destroy_surface(instance_, surface_);
         vk_destroy_instance(instance_);
         return std::unexpected(device.error());
     }
@@ -53,7 +53,8 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         .extent = {
             static_cast<uint32_t>(window.framebuffer_width),
             static_cast<uint32_t>(window.framebuffer_height)
-        }
+        },
+        .vsync = window.GetVSync()
     });
 
     if (swapchain.has_value()) {
@@ -61,7 +62,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         window_ = &window;
     } else {
         vk_destroy_device(device_);
-        vk_destroy_surface(instance_.handle, surface_);
+        vk_destroy_surface(instance_, surface_);
         vk_destroy_instance(instance_);
         return std::unexpected(swapchain.error());
     }
@@ -91,7 +92,7 @@ Renderer::Impl::~Impl() {
     }
 
     vk_destroy_device(device_);
-    vk_destroy_surface(instance_.handle, surface_);
+    vk_destroy_surface(instance_, surface_);
     vk_destroy_instance(instance_);
 }
 

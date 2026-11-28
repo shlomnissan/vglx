@@ -37,6 +37,16 @@ struct VulkanDeviceFeatures {
     bool sampler_anisotropy {false};
 };
 
+struct VulkanSurface {
+    VkSurfaceKHR handle {VK_NULL_HANDLE};
+};
+
+struct VulkanSurfaceProperties {
+    VkSurfaceCapabilitiesKHR capabilities {};
+    std::vector<VkSurfaceFormatKHR> formats {};
+    std::vector<VkPresentModeKHR> present_modes {};
+};
+
 struct VulkanDevice {
     VkPhysicalDevice adapter {VK_NULL_HANDLE};
     VkDevice handle {VK_NULL_HANDLE};
@@ -65,14 +75,19 @@ struct VulkanSwapchain {
 
 struct VulkanSwapchainCreateInfo {
     const VulkanDevice& device;
-    VkSurfaceKHR surface;
+    const VulkanSurface& surface;
     VkExtent2D extent;
-    VkSwapchainKHR old_swapchain = VK_NULL_HANDLE;
+    bool vsync;
+    VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
 };
 
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
-[[nodiscard]] auto vk_create_device(VkInstance instance, VkSurfaceKHR surface) -> std::expected<VulkanDevice, std::string>;
+[[nodiscard]] auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
+
+[[nodiscard]] auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> std::expected<VulkanSurfaceProperties, std::string>;
+
+[[nodiscard]] auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
 
 [[nodiscard]] auto vk_create_swapchain(const VulkanSwapchainCreateInfo& create_info) -> std::expected<VulkanSwapchain, std::string>;
 
@@ -80,7 +95,7 @@ auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain
 
 auto vk_destroy_device(VulkanDevice& device) -> void;
 
-auto vk_destroy_surface(VkInstance instance, VkSurfaceKHR surface) -> void;
+auto vk_destroy_surface(const VulkanInstance& instance, VulkanSurface& surface) -> void;
 
 auto vk_destroy_instance(VulkanInstance& instance) -> void;
 

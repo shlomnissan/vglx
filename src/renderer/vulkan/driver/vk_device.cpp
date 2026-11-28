@@ -19,21 +19,13 @@ namespace vglx {
 
 namespace {
 
-struct VulkanSurfaceProperties {
-    VkSurfaceCapabilitiesKHR capabilities {};
-    std::vector<VkSurfaceFormatKHR> formats {};
-    std::vector<VkPresentModeKHR> present_modes {};
-};
-
 struct VulkanPhysicalDevice {
     VkPhysicalDevice handle {VK_NULL_HANDLE};
     VkPhysicalDeviceProperties properties {};
-    VulkanSurfaceProperties surface_info {};
     VulkanDeviceFeatures features {};
     std::optional<uint32_t> graphics_queue_family {std::nullopt};
     std::optional<uint32_t> present_queue_family {std::nullopt};
     std::optional<uint32_t> compute_queue_family {std::nullopt};
-    bool is_swapchain_extension {false};
     bool is_dedicated_compute_queue {false};
     bool is_shared_graphics_present_queue {false};
 };
@@ -63,44 +55,6 @@ auto has_device_extension(VkPhysicalDevice device, std::string_view name) -> std
     return std::ranges::contains(extensions.value(), name, &VkExtensionProperties::extensionName);
 }
 
-auto get_surface_properties(VkPhysicalDevice device, VkSurfaceKHR surface) -> std::expected<VulkanSurfaceProperties, std::string> {
-    auto surface_properties = VulkanSurfaceProperties {};
-
-    auto result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, &surface_properties.capabilities);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to get device surface properties: {}", string_VkResult(result)));
-    }
-
-    uint32_t count = 0;
-    result = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &count, nullptr);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count surface formats: {}", string_VkResult(result)));
-    }
-
-    surface_properties.formats.resize(count);
-    result = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &count, surface_properties.formats.data());
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to get surface formats: {}", string_VkResult(result)));
-    }
-
-    surface_properties.formats.resize(count);
-
-    result = vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &count, nullptr);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count surface present modes: {}", string_VkResult(result)));
-    }
-
-    surface_properties.present_modes.resize(count);
-    result = vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &count, surface_properties.present_modes.data());
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to get surface present modes: {}", string_VkResult(result)));
-    }
-
-    surface_properties.present_modes.resize(count);
-
-    return surface_properties;
-}
-
 auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::expected<std::vector<VulkanPhysicalDevice>, std::string> {
     uint32_t count = 0;
     auto result = vkEnumeratePhysicalDevices(instance, &count, nullptr);
@@ -124,16 +78,17 @@ auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::exp
     for (auto d : devices) {
         auto properties = VkPhysicalDeviceProperties {};
         vkGetPhysicalDeviceProperties(d, &properties);
+        if (properties.apiVersion < kVulkanTargetVersion) continue;
 
         auto ext_swapchain = has_device_extension(d, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         if (!ext_swapchain.has_value()) {
             return std::unexpected(ext_swapchain.error());
         }
+        if (!ext_swapchain.value()) continue;
 
         auto device = VulkanPhysicalDevice {
             .handle = d,
-            .properties = properties,
-            .is_swapchain_extension = ext_swapchain.value(),
+            .properties = properties
         };
 
         vkGetPhysicalDeviceQueueFamilyProperties(d, &count, nullptr);
@@ -172,13 +127,9 @@ auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::exp
             }
         }
 
-        if (device.present_queue_family.has_value()) {
-            auto surface_properties = get_surface_properties(d, surface);
-            if (!surface_properties.has_value()) {
-                return std::unexpected(surface_properties.error());
-            }
-            device.surface_info = std::move(surface_properties.value());
-        }
+        if (!device.graphics_queue_family.has_value()) continue;
+        if (!device.present_queue_family.has_value()) continue;
+        if (!device.compute_queue_family.has_value()) continue;
 
         physical_devices.emplace_back(device);
     }
@@ -191,14 +142,6 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
     auto curr_match = std::optional<VulkanPhysicalDevice> {std::nullopt};
 
     for (auto& device : physical_devices) {
-        if (device.properties.apiVersion < kVulkanTargetVersion) continue;
-        if (!device.is_swapchain_extension) continue;
-        if (device.surface_info.formats.empty()) continue;
-        if (device.surface_info.present_modes.empty()) continue;
-        if (!device.graphics_queue_family.has_value()) continue;
-        if (!device.present_queue_family.has_value()) continue;
-        if (!device.compute_queue_family.has_value()) continue;
-
         auto features_13 = VkPhysicalDeviceVulkan13Features {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         auto features = VkPhysicalDeviceFeatures2 {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
@@ -231,14 +174,14 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
 
 }
 
-auto vk_create_device(VkInstance instance, VkSurfaceKHR surface) -> std::expected<VulkanDevice, std::string> {
-    auto physical_devices = get_physical_devices(instance, surface);
+auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string> {
+    auto physical_devices = get_physical_devices(instance.handle, surface.handle);
     if (!physical_devices.has_value()) {
         return std::unexpected(physical_devices.error());
     }
 
     auto selection = select_physical_device(physical_devices.value());
-    if (!selection) {
+    if (!selection.has_value()) {
         return std::unexpected("Failed to find a suitable Vulkan-compatible device");
     }
 
@@ -313,7 +256,7 @@ auto vk_create_device(VkInstance instance, VkSurfaceKHR surface) -> std::expecte
     auto allocator = VmaAllocatorCreateInfo {
         .physicalDevice = device.adapter,
         .device = device.handle,
-        .instance = instance,
+        .instance = instance.handle,
         .vulkanApiVersion = kVulkanTargetVersion
     };
 

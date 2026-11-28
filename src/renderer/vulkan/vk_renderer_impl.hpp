@@ -65,10 +65,9 @@ private:
     Window::Impl* window_ {nullptr};
 
     VulkanInstance instance_;
+    VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
-
-    VkSurfaceKHR surface_ {VK_NULL_HANDLE};
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;

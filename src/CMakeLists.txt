@@ -85,6 +85,7 @@ set(VULKAN_SOURCES
     "renderer/vulkan/driver/vk_device.cpp"
     "renderer/vulkan/driver/vk_driver.hpp"
     "renderer/vulkan/driver/vk_instance.cpp"
+    "renderer/vulkan/driver/vk_surface.cpp"
     "renderer/vulkan/driver/vk_swapchain.cpp"
     "renderer/vulkan/vk_renderer_impl.cpp"
     "renderer/vulkan/vk_renderer_impl.hpp"
