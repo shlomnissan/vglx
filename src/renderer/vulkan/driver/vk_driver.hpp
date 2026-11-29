@@ -57,6 +57,9 @@ struct VulkanDevice {
     VulkanQueue compute {};
     VulkanQueue present {};
 
+    VkCommandPool graphics_command_pool {VK_NULL_HANDLE};
+    VkCommandPool compute_command_pool {VK_NULL_HANDLE};
+
     VkPhysicalDeviceProperties properties {};
     VulkanDeviceFeatures features {};
 };

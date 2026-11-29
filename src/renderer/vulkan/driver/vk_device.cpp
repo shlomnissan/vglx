@@ -172,6 +172,22 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
     return curr_match;
 }
 
+auto create_command_pool(VkDevice device, uint32_t queue_family_index, VkCommandPoolCreateFlags flags) -> std::expected<VkCommandPool, std::string> {
+    auto create_info = VkCommandPoolCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = flags,
+        .queueFamilyIndex = queue_family_index
+    };
+
+    auto command_pool = VkCommandPool {};
+    auto result = vkCreateCommandPool(device, &create_info, nullptr, &command_pool);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create command pool: {}", string_VkResult(result)));
+    }
+
+    return command_pool;
+}
+
 }
 
 auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string> {
@@ -281,12 +297,34 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
     vkGetDeviceQueue(device.handle, device.compute.family_index, 0, &device.compute.handle);
     vkGetDeviceQueue(device.handle, device.present.family_index, 0, &device.present.handle);
 
+    auto graphics_command_pool = create_command_pool(device.handle, device.graphics.family_index, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
+    if (!graphics_command_pool.has_value()) {
+        vk_destroy_device(device);
+        return std::unexpected(graphics_command_pool.error());
+    }
+    device.graphics_command_pool = graphics_command_pool.value();
+
+    auto compute_command_pool = create_command_pool(device.handle, device.compute.family_index, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
+    if (!compute_command_pool.has_value()) {
+        vk_destroy_device(device);
+        return std::unexpected(compute_command_pool.error());
+    }
+    device.compute_command_pool = compute_command_pool.value();
+
     return device;
 }
 
 auto vk_destroy_device(VulkanDevice& device) -> void {
     if (device.allocator != nullptr) {
         vmaDestroyAllocator(device.allocator);
+    }
+
+    if (device.graphics_command_pool != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(device.handle, device.graphics_command_pool, nullptr);
+    }
+
+    if (device.compute_command_pool != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(device.handle, device.compute_command_pool, nullptr);
     }
 
     if (device.handle != VK_NULL_HANDLE) {
