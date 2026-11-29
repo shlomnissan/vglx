@@ -11,6 +11,7 @@
 #include <array>
 #include <format>
 #include <limits>
+#include <utility>
 
 #include <vulkan/vk_enum_string_helper.h>
 
@@ -24,10 +25,56 @@ constexpr auto kPreferredPresentModeVSyncOff = VK_PRESENT_MODE_IMMEDIATE_KHR;
 constexpr auto kPreferredPresentModeVSyncOn = VK_PRESENT_MODE_MAILBOX_KHR;
 constexpr auto kPreferredCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 
+struct VulkanCreateImageViewParams {
+    const VulkanDevice& device;
+    VkImage image;
+    VkFormat format;
+    VkImageAspectFlags aspect_flags;
+    uint32_t mip_levels;
+};
+
+auto create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string> {
+    auto create_info = VkSemaphoreCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
+    };
+
+    auto semaphore = VkSemaphore {VK_NULL_HANDLE};
+    auto result = vkCreateSemaphore(device.handle, &create_info, nullptr, &semaphore);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create semaphore: {}", string_VkResult(result)));
+    }
+
+    return semaphore;
+}
+
 auto destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void {
     if (semaphore != VK_NULL_HANDLE) {
         vkDestroySemaphore(device.handle, semaphore, nullptr);
     }
+}
+
+auto create_image_view(const VulkanCreateImageViewParams& params) -> std::expected<VkImageView, std::string> {
+    auto create_info = VkImageViewCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = params.image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = params.format,
+        .subresourceRange = {
+            .aspectMask = params.aspect_flags,
+            .baseMipLevel = 0,
+            .levelCount = params.mip_levels,
+            .baseArrayLayer = 0,
+            .layerCount = 1
+        }
+    };
+
+    auto image_view = VkImageView {VK_NULL_HANDLE};
+    auto result = vkCreateImageView(params.device.handle, &create_info, nullptr, &image_view);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create image view: {}", string_VkResult(result)));
+    }
+
+    return image_view;
 }
 
 auto destroy_image_view(const VulkanDevice& device, VkImageView image_view) -> void {
@@ -43,8 +90,10 @@ auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expe
         return std::nullopt;
     }
 
+    const auto& device = params.device;
+
     auto properties = VulkanSurfaceProperties {};
-    if (auto result = vk_query_surface_properties(params.device.adapter, params.surface.handle); result.has_value()) {
+    if (auto result = vk_query_surface_properties(device.adapter, params.surface.handle); result.has_value()) {
         properties = std::move(result.value());
     } else {
         return std::unexpected(result.error());
@@ -135,8 +184,8 @@ auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expe
     };
 
     const auto queue_family_indices = std::array {
-        params.device.graphics.family_index,
-        params.device.present.family_index
+        device.graphics.family_index,
+        device.present.family_index
     };
 
     if (queue_family_indices[0] != queue_family_indices[1]) {
@@ -150,16 +199,63 @@ auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expe
         .extent = selected_extent
     };
 
-    auto result = vkCreateSwapchainKHR(params.device.handle, &create_info, nullptr, &swapchain.handle);
+    auto result = vkCreateSwapchainKHR(device.handle, &create_info, nullptr, &swapchain.handle);
     if (result != VK_SUCCESS) {
         return std::unexpected(std::format("Failed to create swapchain: {}", string_VkResult(result)));
     }
 
-    // TODO: create images
+    auto image_count = uint32_t {0};
+    result = vkGetSwapchainImagesKHR(device.handle, swapchain.handle, &image_count, nullptr);
+    if (result != VK_SUCCESS) {
+        vk_destroy_swapchain(device, swapchain);
+        return std::unexpected(std::format("Failed to count swapchain images: {}", string_VkResult(result)));
+    }
 
-    vk_destroy_swapchain(params.device, swapchain);
+    auto images = std::vector<VkImage>(image_count);
+    if (image_count > 0) {
+        result = vkGetSwapchainImagesKHR(device.handle, swapchain.handle, &image_count, images.data());
+        if (result != VK_SUCCESS) {
+            vk_destroy_swapchain(device, swapchain);
+            return std::unexpected(std::format("Failed to retrieve swapchain images: {}", string_VkResult(result)));
+        }
+    }
 
-    return std::unexpected("Vulkan swapchain creation is not implemented");
+    if (image_count == 0) {
+        vk_destroy_swapchain(device, swapchain);
+        return std::unexpected("Vulkan swapchain contains no images");
+    }
+
+    swapchain.images.resize(image_count);
+
+    for (size_t i = 0; i < swapchain.images.size(); ++i) {
+        auto& image = swapchain.images[i];
+        image.handle = images[i];
+
+        auto semaphore = create_semaphore(device);
+        if (!semaphore.has_value()) {
+            vk_destroy_swapchain(device, swapchain);
+            return std::unexpected(semaphore.error());
+        }
+
+        image.render_finished = semaphore.value();
+
+        auto image_view = create_image_view({
+            .device = device,
+            .image = image.handle,
+            .format = swapchain.format,
+            .aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mip_levels = 1
+        });
+
+        if (!image_view.has_value()) {
+            vk_destroy_swapchain(device, swapchain);
+            return std::unexpected(image_view.error());
+        }
+
+        image.view = image_view.value();
+    }
+
+    return swapchain;
 }
 
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void {
