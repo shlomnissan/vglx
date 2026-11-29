@@ -57,14 +57,17 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         .vsync = window.GetVSync()
     });
 
-    if (swapchain.has_value()) {
-        swapchain_ = std::move(swapchain.value());
+    if (swapchain.has_value() && swapchain.value()) {
+        swapchain_ = std::move(*swapchain.value());
         window_ = &window;
     } else {
         vk_destroy_device(device_);
         vk_destroy_surface(instance_, surface_);
         vk_destroy_instance(instance_);
-        return std::unexpected(swapchain.error());
+        return std::unexpected(!swapchain.has_value()
+            ? swapchain.error()
+            : "Cannot initialize the Vulkan renderer with a zero-sized framebuffer"
+        );
     }
 
     return {};

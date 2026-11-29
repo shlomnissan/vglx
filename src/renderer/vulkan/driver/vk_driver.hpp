@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -73,7 +74,7 @@ struct VulkanSwapchain {
     VkExtent2D extent {};
 };
 
-struct VulkanSwapchainCreateInfo {
+struct VulkanCreateSwapchainParams {
     const VulkanDevice& device;
     const VulkanSurface& surface;
     VkExtent2D extent;
@@ -89,7 +90,7 @@ struct VulkanSwapchainCreateInfo {
 
 [[nodiscard]] auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
 
-[[nodiscard]] auto vk_create_swapchain(const VulkanSwapchainCreateInfo& create_info) -> std::expected<VulkanSwapchain, std::string>;
+[[nodiscard]] auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
 
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void;
 
