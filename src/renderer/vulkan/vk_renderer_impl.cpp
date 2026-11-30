@@ -87,7 +87,9 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
-auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> void {}
+auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> std::expected<void, std::string> {
+    return {};
+}
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}
 

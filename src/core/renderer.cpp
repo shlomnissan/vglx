@@ -27,8 +27,8 @@ auto Renderer::Initialize(Window& window) -> std::expected<void, std::string> {
     return impl_->Initialize(*window.impl_);
 }
 
-auto Renderer::Render(Scene* scene, Camera* camera, RenderTarget* target) -> void {
-    impl_->Render(scene, camera, target);
+auto Renderer::Render(Scene* scene, Camera* camera, RenderTarget* target) -> std::expected<void, std::string> {
+    return impl_->Render(scene, camera, target);
 }
 
 auto Renderer::Clear(RenderTarget* target) -> void {

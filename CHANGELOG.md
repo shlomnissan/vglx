@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - `Window::VSync()` returns the vertical sync setting
 
+### Changed
+
+- `Renderer::Render()` now returns `std::expected<void, std::string>`. Existing calls can ignore the result.
+
 ### Fixed
 
 - Correct alpha accumulation for normal and additive blending

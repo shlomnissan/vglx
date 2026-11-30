@@ -697,7 +697,7 @@ auto Renderer::Impl::RenderShadowMaps(Scene* scene, Camera* camera) -> void {
     shadow_maps_.EndFrame();
 }
 
-auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> void {
+auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> std::expected<void, std::string> {
     const auto use_default_target = target == nullptr;
     if (use_default_target) {
         SyncWithWindow();
@@ -755,6 +755,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     rendered_objects_per_frame_ = rendered_objects_counter_;
     rendered_objects_counter_ = 0;
+
+    return {};
 }
 
 auto Renderer::Impl::RenderCanvas(Canvas* canvas) -> void {

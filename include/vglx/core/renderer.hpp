@@ -162,8 +162,9 @@ public:
      * @param camera Pointer to the active camera.
      * @param target Pointer to the render target to clear or `nullptr`
      * for default framebuffer.
+     * @return An empty value on success or an error message on failure.
      */
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> void;
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> std::expected<void, std::string>;
 
     /**
      * @brief Clears the color and depth buffers of the given target.

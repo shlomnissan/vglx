@@ -52,15 +52,20 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
 
     #ifdef VGLX_EXAMPLES_ENABLE_UI
         stats.BeforeRender();
-        renderer.Render(scene, camera);
+    #endif
+
+        if (auto result = renderer.Render(scene, camera); !result.has_value()) {
+            std::println(stderr, "{}", result.error());
+            return 1;
+        }
+
+    #ifdef VGLX_EXAMPLES_ENABLE_UI
         stats.AfterRender(renderer.RenderedObjectsPerFrame());
 
         window.BeginUIFrame();
         stats.Draw();
         scene->OnDrawUI();
         window.EndUIFrame();
-    #else
-        renderer.Render(scene, camera);
     #endif
 
         window.SwapBuffers();
