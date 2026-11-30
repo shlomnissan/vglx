@@ -105,6 +105,8 @@ struct VulkanFrame {
 
 [[nodiscard]] auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
 
+[[nodiscard]] auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
+
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 
 auto vk_destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void;

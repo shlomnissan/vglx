@@ -95,6 +95,20 @@ auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, s
     return frame;
 }
 
+auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string> {
+    auto image = uint32_t {0};
+    auto result = vkAcquireNextImageKHR(device.handle, swapchain.handle, UINT64_MAX, frame.image_available, VK_NULL_HANDLE, &image);
+    if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+        return image;
+    }
+
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+        return std::nullopt;
+    }
+
+    return std::unexpected(std::format("Failed to acquire swapchain image: {}", string_VkResult(result)));
+}
+
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void {
     if (frame.command_buffer != VK_NULL_HANDLE) {
         vkFreeCommandBuffers(device.handle, device.graphics_command_pool, 1, &frame.command_buffer);
