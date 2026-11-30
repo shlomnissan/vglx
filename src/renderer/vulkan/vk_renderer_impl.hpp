@@ -68,6 +68,7 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
+    VulkanFrame frame_;
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;

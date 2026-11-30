@@ -59,7 +59,6 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
     if (swapchain.has_value() && swapchain.value()) {
         swapchain_ = std::move(*swapchain.value());
-        window_ = &window;
     } else {
         vk_destroy_device(device_);
         vk_destroy_surface(instance_, surface_);
@@ -70,6 +69,19 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         );
     }
 
+    auto frame = vk_create_frame(device_);
+    if (frame.has_value()) {
+        frame_ = std::move(frame.value());
+    } else {
+        vk_destroy_swapchain(device_, swapchain_);
+        vk_destroy_device(device_);
+        vk_destroy_surface(instance_, surface_);
+        vk_destroy_instance(instance_);
+        return std::unexpected(frame.error());
+    }
+
+    window_ = &window;
+
     return {};
 }
 
@@ -79,7 +91,9 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}
 
-auto Renderer::Impl::SetClearColor(const Color& color) -> void {}
+auto Renderer::Impl::SetClearColor(const Color& color) -> void {
+    params_.clear_color = color;
+}
 
 auto Renderer::Impl::SetAutoClear(bool auto_clear) -> void {}
 
@@ -90,6 +104,11 @@ auto Renderer::Impl::SetExposure(float exposure) -> void {}
 auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 
 Renderer::Impl::~Impl() {
+    if (device_.handle != VK_NULL_HANDLE) {
+        vkDeviceWaitIdle(device_.handle);
+        vk_destroy_frame(device_, frame_);
+    }
+
     if (swapchain_.handle != VK_NULL_HANDLE) {
         vk_destroy_swapchain(device_, swapchain_);
     }
