@@ -33,26 +33,6 @@ struct VulkanCreateImageViewParams {
     uint32_t mip_levels;
 };
 
-auto create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string> {
-    auto create_info = VkSemaphoreCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
-    };
-
-    auto semaphore = VkSemaphore {VK_NULL_HANDLE};
-    auto result = vkCreateSemaphore(device.handle, &create_info, nullptr, &semaphore);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create semaphore: {}", string_VkResult(result)));
-    }
-
-    return semaphore;
-}
-
-auto destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void {
-    if (semaphore != VK_NULL_HANDLE) {
-        vkDestroySemaphore(device.handle, semaphore, nullptr);
-    }
-}
-
 auto create_image_view(const VulkanCreateImageViewParams& params) -> std::expected<VkImageView, std::string> {
     auto create_info = VkImageViewCreateInfo {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -231,7 +211,7 @@ auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expe
         auto& image = swapchain.images[i];
         image.handle = images[i];
 
-        auto semaphore = create_semaphore(device);
+        auto semaphore = vk_create_semaphore(device);
         if (!semaphore.has_value()) {
             vk_destroy_swapchain(device, swapchain);
             return std::unexpected(semaphore.error());
@@ -260,7 +240,7 @@ auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expe
 
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void {
     for (const auto& image : swapchain.images) {
-        destroy_semaphore(device, image.render_finished);
+        vk_destroy_semaphore(device, image.render_finished);
         destroy_image_view(device, image.view);
     }
 

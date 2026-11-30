@@ -85,6 +85,12 @@ struct VulkanCreateSwapchainParams {
     VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
 };
 
+struct VulkanFrame {
+    VkCommandBuffer command_buffer {VK_NULL_HANDLE};
+    VkFence in_flight {VK_NULL_HANDLE};
+    VkSemaphore image_available {VK_NULL_HANDLE};
+};
+
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
 [[nodiscard]] auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
@@ -94,6 +100,14 @@ struct VulkanCreateSwapchainParams {
 [[nodiscard]] auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
 
 [[nodiscard]] auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
+
+[[nodiscard]] auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string>;
+
+[[nodiscard]] auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
+
+auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
+
+auto vk_destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void;
 
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void;
 

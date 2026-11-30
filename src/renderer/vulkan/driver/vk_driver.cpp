@@ -1,0 +1,115 @@
+/*
+===========================================================================
+  VGLX https://vglx.org
+  Copyright © 2024 - Present, Shlomi Nissan
+===========================================================================
+*/
+
+#include "vk_driver.hpp"
+
+#include <format>
+
+#include <vulkan/vk_enum_string_helper.h>
+
+namespace vglx {
+
+namespace {
+
+auto create_fence(const VulkanDevice& device) -> std::expected<VkFence, std::string> {
+    auto create_info = VkFenceCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT
+    };
+
+    auto fence = VkFence {VK_NULL_HANDLE};
+    auto result = vkCreateFence(device.handle, &create_info, nullptr, &fence);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create fence: {}", string_VkResult(result)));
+    }
+
+    return fence;
+}
+
+auto destroy_fence(const VulkanDevice& device, VkFence fence) -> void {
+    if (fence != VK_NULL_HANDLE) {
+        vkDestroyFence(device.handle, fence, nullptr);
+    }
+}
+
+auto allocate_graphics_command_buffer(const VulkanDevice& device) -> std::expected<VkCommandBuffer, std::string> {
+    auto allocate_info = VkCommandBufferAllocateInfo {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = device.graphics_command_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1
+    };
+
+    auto command_buffer = VkCommandBuffer {VK_NULL_HANDLE};
+    auto result = vkAllocateCommandBuffers(device.handle, &allocate_info, &command_buffer);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create graphics command buffer: {}", string_VkResult(result)));
+    }
+
+    return command_buffer;
+}
+
+}
+
+auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string> {
+    auto create_info = VkSemaphoreCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
+    };
+
+    auto semaphore = VkSemaphore {VK_NULL_HANDLE};
+    auto result = vkCreateSemaphore(device.handle, &create_info, nullptr, &semaphore);
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to create semaphore: {}", string_VkResult(result)));
+    }
+
+    return semaphore;
+}
+
+auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string> {
+    auto frame = VulkanFrame {};
+
+    auto fence = create_fence(device);
+    if (!fence.has_value()) {
+        return std::unexpected(fence.error());
+    }
+    frame.in_flight = fence.value();
+
+    auto semaphore = vk_create_semaphore(device);
+    if (!semaphore.has_value()) {
+        vk_destroy_frame(device, frame);
+        return std::unexpected(semaphore.error());
+    }
+    frame.image_available = semaphore.value();
+
+    auto command_buffer = allocate_graphics_command_buffer(device);
+    if (!command_buffer.has_value()) {
+        vk_destroy_frame(device, frame);
+        return std::unexpected(command_buffer.error());
+    }
+    frame.command_buffer = command_buffer.value();
+
+    return frame;
+}
+
+auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void {
+    if (frame.command_buffer != VK_NULL_HANDLE) {
+        vkFreeCommandBuffers(device.handle, device.graphics_command_pool, 1, &frame.command_buffer);
+    }
+
+    vk_destroy_semaphore(device, frame.image_available);
+    destroy_fence(device, frame.in_flight);
+
+    frame = {};
+}
+
+auto vk_destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void {
+    if (semaphore != VK_NULL_HANDLE) {
+        vkDestroySemaphore(device.handle, semaphore, nullptr);
+    }
+}
+
+}
