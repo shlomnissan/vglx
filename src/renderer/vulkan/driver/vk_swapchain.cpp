@@ -65,9 +65,16 @@ auto destroy_image_view(const VulkanDevice& device, VkImageView image_view) -> v
 
 }
 
-auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expected<std::optional<VulkanSwapchain>, std::string> {
+auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string> {
     if (params.extent.width == 0 || params.extent.height == 0) {
         return std::nullopt;
+    }
+
+    if (params.old_swapchain != VK_NULL_HANDLE) {
+        auto result = vkDeviceWaitIdle(params.device.handle);
+        if (result != VK_SUCCESS) {
+            return std::unexpected(std::format("Failed to wait on device during swapchain recreation: {}", string_VkResult(result)));
+        }
     }
 
     const auto& device = params.device;

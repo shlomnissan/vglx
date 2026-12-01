@@ -115,11 +115,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     if (!next_image.value().has_value()) {
-        result = vkDeviceWaitIdle(device_.handle);
-        if (result != VK_SUCCESS) {
-            return std::unexpected(std::format("Failed to wait on device during swapchain recreation: {}", string_VkResult(result)));
-        }
-
         auto swapchain = vk_create_swapchain({
             .device = device_,
             .surface = surface_,
@@ -135,65 +130,31 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         if (!swapchain.value()) return {};
 
         vk_destroy_swapchain(device_, swapchain_);
-
         swapchain_ = std::move(*swapchain.value());
 
         return {};
     }
 
-    result = vkResetCommandBuffer(frame_.command_buffer, 0);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to reset graphics command buffer: {}", string_VkResult(result)));
+    auto command_result = vk_begin_command_buffer(frame_.command_buffer);
+    if (!command_result.has_value()) {
+        return std::unexpected(command_result.error());
     }
 
-    auto begin_info = VkCommandBufferBeginInfo {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-    result = vkBeginCommandBuffer(frame_.command_buffer, &begin_info);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to begin recording command: {}", string_VkResult(result)));
+    // record commands
+
+    command_result = vk_end_command_buffer(frame_.command_buffer);
+    if (!command_result.has_value()) {
+        return std::unexpected(command_result.error());
     }
 
-    // next: record the clear and layout transitions
+    command_result = vk_submit_frame({
+        .device = device_,
+        .frame = frame_,
+        .image = swapchain_.images[*next_image.value()]
+    });
 
-    result = vkEndCommandBuffer(frame_.command_buffer);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to end recording commands: {}", string_VkResult(result)));
-    }
-
-    auto submit_wait_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = frame_.image_available,
-        .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
-    };
-
-    auto submit_signal_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = swapchain_.images[*next_image.value()].render_finished,
-        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
-    };
-
-    auto submit_command_buffer_info = VkCommandBufferSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-        .commandBuffer = frame_.command_buffer
-    };
-
-    auto submit_info = VkSubmitInfo2 {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .waitSemaphoreInfoCount = 1u,
-        .pWaitSemaphoreInfos = &submit_wait_info,
-        .commandBufferInfoCount = 1u,
-        .pCommandBufferInfos = &submit_command_buffer_info,
-        .signalSemaphoreInfoCount = 1u,
-        .pSignalSemaphoreInfos = &submit_signal_info
-    };
-
-    result = vkResetFences(device_.handle, 1, &frame_.in_flight);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to reset frame-in-flight fence: {}", string_VkResult(result)));
-    }
-
-    result = vkQueueSubmit2(device_.graphics.handle, 1, &submit_info, frame_.in_flight);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to submit graphics command buffer: {}", string_VkResult(result)));
+    if (!command_result.has_value()) {
+        return std::unexpected(command_result.error());
     }
 
     // next: present image

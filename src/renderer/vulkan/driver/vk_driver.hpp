@@ -77,7 +77,13 @@ struct VulkanSwapchain {
     VkExtent2D extent {};
 };
 
-struct VulkanCreateSwapchainParams {
+struct VulkanFrame {
+    VkCommandBuffer command_buffer {VK_NULL_HANDLE};
+    VkFence in_flight {VK_NULL_HANDLE};
+    VkSemaphore image_available {VK_NULL_HANDLE};
+};
+
+struct VulkanParamsCreateSwapchain {
     const VulkanDevice& device;
     const VulkanSurface& surface;
     VkExtent2D extent;
@@ -85,10 +91,10 @@ struct VulkanCreateSwapchainParams {
     VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
 };
 
-struct VulkanFrame {
-    VkCommandBuffer command_buffer {VK_NULL_HANDLE};
-    VkFence in_flight {VK_NULL_HANDLE};
-    VkSemaphore image_available {VK_NULL_HANDLE};
+struct VulkanParamsSubmitFrame {
+    const VulkanDevice& device;
+    const VulkanFrame& frame;
+    const VulkanSwapchainImage& image;
 };
 
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
@@ -99,13 +105,19 @@ struct VulkanFrame {
 
 [[nodiscard]] auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
 
-[[nodiscard]] auto vk_create_swapchain(const VulkanCreateSwapchainParams& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
+[[nodiscard]] auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
 
 [[nodiscard]] auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string>;
 
 [[nodiscard]] auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
 
 [[nodiscard]] auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
+
+[[nodiscard]] auto vk_begin_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+
+[[nodiscard]] auto vk_end_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+
+[[nodiscard]] auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 
