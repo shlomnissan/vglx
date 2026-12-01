@@ -112,6 +112,8 @@ struct VulkanParamsTransitionImageLayout {
     uint32_t layer_count {VK_REMAINING_ARRAY_LAYERS};
 };
 
+enum class VulkanPresentationResult { Presented, Suboptimal, OutOfDate };
+
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
 [[nodiscard]] auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
@@ -133,6 +135,8 @@ struct VulkanParamsTransitionImageLayout {
 [[nodiscard]] auto vk_end_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
 [[nodiscard]] auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
+
+[[nodiscard]] auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string>;
 
 auto vk_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 

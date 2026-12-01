@@ -211,7 +211,14 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return std::unexpected(command_result.error());
     }
 
-    // next: present image
+    auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
+    if (!presentation_result.has_value()) {
+        return std::unexpected(presentation_result.error());
+    }
+
+    if (presentation_result.value() != VulkanPresentationResult::Presented) {
+        // handle presentation result
+    }
 
     return {};
 }

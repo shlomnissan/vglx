@@ -169,6 +169,27 @@ auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<voi
     return {};
 }
 
+auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string> {
+    auto present_info = VkPresentInfoKHR {
+        .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &swapchain.images[image_idx].render_finished,
+        .swapchainCount = 1,
+        .pSwapchains = &swapchain.handle,
+        .pImageIndices = &image_idx
+    };
+
+    auto result = vkQueuePresentKHR(device.present.handle, &present_info);
+
+    if (result == VK_SUBOPTIMAL_KHR) return VulkanPresentationResult::Suboptimal;
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) return VulkanPresentationResult::OutOfDate;
+    if (result != VK_SUCCESS) {
+        return std::unexpected(std::format("Failed to present swapchain image: {}", string_VkResult(result)));
+    }
+
+    return VulkanPresentationResult::Presented;
+}
+
 auto vk_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {
     auto barrier = VkImageMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
