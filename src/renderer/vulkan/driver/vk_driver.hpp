@@ -97,6 +97,21 @@ struct VulkanParamsSubmitFrame {
     const VulkanSwapchainImage& image;
 };
 
+struct VulkanParamsTransitionImageLayout {
+    VkImage image;
+    VkCommandBuffer command_buffer;
+    VkImageLayout old_layout {VK_IMAGE_LAYOUT_UNDEFINED};
+    VkImageLayout new_layout {VK_IMAGE_LAYOUT_UNDEFINED};
+    VkPipelineStageFlags2 src_stage {VK_PIPELINE_STAGE_2_NONE};
+    VkAccessFlags2 src_access {VK_ACCESS_2_NONE};
+    VkPipelineStageFlags2 dst_stage {VK_PIPELINE_STAGE_2_NONE};
+    VkAccessFlags2 dst_access {VK_ACCESS_2_NONE};
+    VkImageAspectFlags aspect_mask {VK_IMAGE_ASPECT_COLOR_BIT};
+    uint32_t base_level {0};
+    uint32_t level_count {VK_REMAINING_MIP_LEVELS};
+    uint32_t layer_count {VK_REMAINING_ARRAY_LAYERS};
+};
+
 [[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
 [[nodiscard]] auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
@@ -118,6 +133,8 @@ struct VulkanParamsSubmitFrame {
 [[nodiscard]] auto vk_end_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
 [[nodiscard]] auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
+
+auto vk_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 

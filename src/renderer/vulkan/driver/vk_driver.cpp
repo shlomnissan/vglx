@@ -169,6 +169,35 @@ auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<voi
     return {};
 }
 
+auto vk_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {
+    auto barrier = VkImageMemoryBarrier2 {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = params.src_stage,
+        .srcAccessMask = params.src_access,
+        .dstStageMask = params.dst_stage,
+        .dstAccessMask = params.dst_access,
+        .oldLayout = params.old_layout,
+        .newLayout = params.new_layout,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = params.image,
+        .subresourceRange = {
+            .aspectMask = params.aspect_mask,
+            .baseMipLevel = params.base_level,
+            .levelCount = params.level_count,
+            .layerCount = params.layer_count
+        }
+    };
+
+    auto dependency_info = VkDependencyInfo {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .imageMemoryBarrierCount = 1,
+        .pImageMemoryBarriers = &barrier
+    };
+
+    vkCmdPipelineBarrier2(params.command_buffer, &dependency_info);
+}
+
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void {
     if (frame.command_buffer != VK_NULL_HANDLE) {
         vkFreeCommandBuffers(device.handle, device.graphics_command_pool, 1, &frame.command_buffer);

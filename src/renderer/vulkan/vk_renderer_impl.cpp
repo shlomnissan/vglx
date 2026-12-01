@@ -135,12 +135,66 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {};
     }
 
+    auto& image = swapchain_.images[*next_image.value()];
+
     auto command_result = vk_begin_command_buffer(frame_.command_buffer);
     if (!command_result.has_value()) {
         return std::unexpected(command_result.error());
     }
 
-    // record commands
+    vk_transition_image_layout({
+        .image = image.handle,
+        .command_buffer = frame_.command_buffer,
+        .new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .src_access = VK_ACCESS_2_NONE,
+        .dst_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dst_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+    });
+
+    auto attachment = VkRenderingAttachmentInfo {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = image.view,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {
+            .color = {.float32 = {
+                params_.clear_color.r,
+                params_.clear_color.g,
+                params_.clear_color.b,
+                1.0f
+            }}
+        }
+    };
+
+    auto rendering_info = VkRenderingInfo {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {
+            .offset = {0, 0},
+            .extent = swapchain_.extent
+        },
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &attachment
+    };
+
+    vkCmdBeginRendering(frame_.command_buffer, &rendering_info);
+
+    // render commands
+
+    vkCmdEndRendering(frame_.command_buffer);
+
+    vk_transition_image_layout({
+        .image = image.handle,
+        .command_buffer = frame_.command_buffer,
+        .old_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .new_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .src_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dst_stage = VK_PIPELINE_STAGE_2_NONE,
+        .dst_access = VK_ACCESS_2_NONE
+    });
 
     command_result = vk_end_command_buffer(frame_.command_buffer);
     if (!command_result.has_value()) {
@@ -150,7 +204,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     command_result = vk_submit_frame({
         .device = device_,
         .frame = frame_,
-        .image = swapchain_.images[*next_image.value()]
+        .image = image
     });
 
     if (!command_result.has_value()) {
