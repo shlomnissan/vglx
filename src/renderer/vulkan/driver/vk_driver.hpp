@@ -114,31 +114,31 @@ struct VulkanParamsTransitionImageLayout {
 
 enum class VulkanPresentationResult { Presented, Suboptimal, OutOfDate };
 
-[[nodiscard]] auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
+auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
 
-[[nodiscard]] auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
+auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
 
-[[nodiscard]] auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> std::expected<VulkanSurfaceProperties, std::string>;
+auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> std::expected<VulkanSurfaceProperties, std::string>;
 
-[[nodiscard]] auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
+auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
 
-[[nodiscard]] auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
+auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
 
-[[nodiscard]] auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string>;
+auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string>;
 
-[[nodiscard]] auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
+auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
 
-[[nodiscard]] auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
+auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
 
-[[nodiscard]] auto vk_begin_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
 
-[[nodiscard]] auto vk_end_command_buffer(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string>;
 
-[[nodiscard]] auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
+auto vk_cmd_begin_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
-[[nodiscard]] auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string>;
+auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
-auto vk_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
+auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 

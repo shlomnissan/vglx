@@ -144,12 +144,12 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto& image = swapchain_.images[*next_image.value()];
 
-    auto command_result = vk_begin_command_buffer(frame_.command_buffer);
+    auto command_result = vk_cmd_begin_recording(frame_.command_buffer);
     if (!command_result.has_value()) {
         return std::unexpected(command_result.error());
     }
 
-    vk_transition_image_layout({
+    vk_cmd_transition_image_layout({
         .image = image.handle,
         .command_buffer = frame_.command_buffer,
         .new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -192,7 +192,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     vkCmdEndRendering(frame_.command_buffer);
 
-    vk_transition_image_layout({
+    vk_cmd_transition_image_layout({
         .image = image.handle,
         .command_buffer = frame_.command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -203,7 +203,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_NONE
     });
 
-    command_result = vk_end_command_buffer(frame_.command_buffer);
+    command_result = vk_cmd_end_recording(frame_.command_buffer);
     if (!command_result.has_value()) {
         return std::unexpected(command_result.error());
     }
