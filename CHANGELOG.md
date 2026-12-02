@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Changed
 
-- `Renderer::Render()` now returns `std::expected<void, std::string>`. Existing calls can ignore the result.
+- `Renderer::Render()` now returns `RenderResult` with a status and diagnostic message.
 
 ### Fixed
 

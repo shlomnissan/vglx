@@ -10,6 +10,7 @@
 #include "core/window_impl.hpp"
 
 #include <format>
+#include <utility>
 
 #include <vulkan/vk_enum_string_helper.h>
 
@@ -96,24 +97,33 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
-auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> std::expected<void, std::string> {
+auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
+    if (fatal_error_) {
+        return {.status = RenderStatus::Fatal, .message = *fatal_error_};
+    }
+
     if (window_ == nullptr) {
-        return std::unexpected("Vulkan renderer is not initialized");
+        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan renderer is not initialized"};
     }
 
     if (target != nullptr) {
-        return std::unexpected("Vulkan renderer doesn't support render targets yet");
+        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan renderer doesn't support render targets yet"};
     }
 
     if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
-        return {};
+        return {.status = RenderStatus::Skipped, .message = "Framebuffer has zero extent"};
     }
+
+    const auto fail = [this](std::string message) -> RenderResult {
+        fatal_error_ = std::move(message);
+        return {.status = RenderStatus::Fatal, .message = *fatal_error_};
+    };
 
     const auto& frame = frames_[current_frame_];
 
     auto result = vkWaitForFences(device_.handle, 1, &frame.in_flight, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
+        return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
     if (recreate_swapchain_) {
@@ -128,32 +138,34 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
             .old_swapchain = swapchain_.handle
         });
 
-        if (!swapchain.has_value()) return std::unexpected(swapchain.error());
-        if (!swapchain.value()) return {};
+        if (!swapchain.has_value()) return fail(swapchain.error());
+        if (!swapchain.value()) {
+            return {.status = RenderStatus::Recovering, .message = "Waiting for a nonzero surface extent to recreate the swapchain"};
+        }
 
         vk_destroy_swapchain(device_, swapchain_);
         swapchain_ = std::move(*swapchain.value());
 
         recreate_swapchain_ = false;
 
-        return {};
+        return {.status = RenderStatus::Skipped, .message = "Swapchain recreated; rendering will resume on the next call"};
     }
 
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
     if (!next_image.has_value()) {
-        return std::unexpected(next_image.error());
+        return fail(next_image.error());
     }
 
     if (!next_image.value().has_value()) {
         recreate_swapchain_ = true;
-        return {};
+        return {.status = RenderStatus::Recovering, .message = "Swapchain is out of date; recreation scheduled"};
     }
 
     auto& image = swapchain_.images[*next_image.value()];
 
     auto command_result = vk_cmd_begin_recording(frame.command_buffer);
     if (!command_result.has_value()) {
-        return std::unexpected(command_result.error());
+        return fail(command_result.error());
     }
 
     vk_cmd_transition_image_layout({
@@ -212,7 +224,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     command_result = vk_cmd_end_recording(frame.command_buffer);
     if (!command_result.has_value()) {
-        return std::unexpected(command_result.error());
+        return fail(command_result.error());
     }
 
     command_result = vk_submit_frame({
@@ -222,21 +234,27 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     });
 
     if (!command_result.has_value()) {
-        return std::unexpected(command_result.error());
+        return fail(command_result.error());
     }
 
     auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
     if (!presentation_result.has_value()) {
-        return std::unexpected(presentation_result.error());
-    }
-
-    if (presentation_result.value() != VulkanPresentationResult::Presented) {
-        recreate_swapchain_ = true;
+        return fail(presentation_result.error());
     }
 
     current_frame_ = (current_frame_ + 1) % kMaxFramesInFlight;
 
-    return {};
+    if (presentation_result.value() != VulkanPresentationResult::Presented) {
+        recreate_swapchain_ = true;
+        return {
+            .status = RenderStatus::Recovering,
+            .message = presentation_result.value() == VulkanPresentationResult::Suboptimal
+                ? "Swapchain is suboptimal, recreation scheduled"
+                : "Swapchain is out of date, recreation scheduled"
+        };
+    }
+
+    return {.status = RenderStatus::Success};
 }
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}

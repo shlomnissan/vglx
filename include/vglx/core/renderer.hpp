@@ -71,6 +71,15 @@ public:
         PCF ///< Percentage-closer filtered (PCF) shadows with soft edges.
     };
 
+    /// @brief Possible outcomes of a call to @ref Render.
+    enum class RenderStatus {
+        Success, ///< Frame submitted successfully.
+        Skipped, ///< No frame submitted; rendering may continue on a later call.
+        Recovering, ///< Renderer recovery is pending; continue calling Render.
+        InvalidRequest, ///< Correct the request or initialize the renderer before retrying.
+        Fatal ///< This renderer instance cannot continue rendering.
+    };
+
     /// @brief Parameters for constructing a @ref Renderer object.
     struct Parameters {
         int sample_count {1}; ///< Antialiasing level (e.g., 4x MSAA).
@@ -115,6 +124,12 @@ public:
         int height {0}; ///< Height in pixels.
 
         auto operator==(const Viewport&) const -> bool = default;
+    };
+
+    /// @brief Render status and diagnostic details returned by @ref Render.
+    struct RenderResult {
+        RenderStatus status; ///< Outcome of the render call.
+        std::string message; ///< Diagnostic details, empty on success.
     };
 
     /**
@@ -162,9 +177,9 @@ public:
      * @param camera Pointer to the active camera.
      * @param target Pointer to the render target to clear or `nullptr`
      * for default framebuffer.
-     * @return An empty value on success or an error message on failure.
+     * @return Frame status and diagnostic details. Successful results have an empty message.
      */
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> std::expected<void, std::string>;
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> RenderResult;
 
     /**
      * @brief Clears the color and depth buffers of the given target.

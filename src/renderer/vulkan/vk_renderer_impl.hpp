@@ -15,6 +15,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 
 namespace vglx {
@@ -33,7 +34,7 @@ public:
 
     [[nodiscard]] auto Initialize(Window::Impl& window) -> std::expected<void, std::string>;
 
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> std::expected<void, std::string>;
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RenderResult;
 
     auto Clear(RenderTarget* target = nullptr) -> void;
 
@@ -79,6 +80,8 @@ private:
     Renderer::DriverInfo info_;
 
     bool recreate_swapchain_ {false};
+
+    std::optional<std::string> fatal_error_;
 
     uint8_t current_frame_ {0};
 };

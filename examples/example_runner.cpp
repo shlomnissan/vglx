@@ -54,8 +54,10 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
         stats.BeforeRender();
     #endif
 
-        if (auto result = renderer.Render(scene, camera); !result.has_value()) {
-            std::println(stderr, "{}", result.error());
+        const auto result = renderer.Render(scene, camera);
+        if (result.status == vglx::Renderer::RenderStatus::Fatal ||
+            result.status == vglx::Renderer::RenderStatus::InvalidRequest) {
+            std::println(stderr, "{}", result.message);
             return 1;
         }
 
