@@ -109,12 +109,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return std::unexpected(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
-    auto next_image = vk_acquire_next_image(device_, swapchain_, frame_);
-    if (!next_image.has_value()) {
-        return std::unexpected(next_image.error());
-    }
-
-    if (!next_image.value().has_value()) {
+    if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
             .device = device_,
             .surface = surface_,
@@ -132,6 +127,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         vk_destroy_swapchain(device_, swapchain_);
         swapchain_ = std::move(*swapchain.value());
 
+        recreate_swapchain_ = false;
+
+        return {};
+    }
+
+    auto next_image = vk_acquire_next_image(device_, swapchain_, frame_);
+    if (!next_image.has_value()) {
+        return std::unexpected(next_image.error());
+    }
+
+    if (!next_image.value().has_value()) {
+        recreate_swapchain_ = true;
         return {};
     }
 
@@ -217,7 +224,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     if (presentation_result.value() != VulkanPresentationResult::Presented) {
-        // handle presentation result
+        recreate_swapchain_ = true;
     }
 
     return {};

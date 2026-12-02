@@ -72,6 +72,8 @@ private:
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;
+
+    bool recreate_swapchain_ {false};
 };
 
 }
