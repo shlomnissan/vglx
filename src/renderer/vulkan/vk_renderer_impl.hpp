@@ -12,6 +12,8 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
+#include <array>
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -19,6 +21,8 @@ namespace vglx {
 
 class Renderer::Impl {
 public:
+    static constexpr uint8_t kMaxFramesInFlight = 2;
+
     explicit Impl(const Renderer::Parameters& params);
 
     Impl(const Impl&) = delete;
@@ -68,12 +72,15 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
-    VulkanFrame frame_;
+
+    std::array<VulkanFrame, kMaxFramesInFlight> frames_;
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;
 
     bool recreate_swapchain_ {false};
+
+    uint8_t current_frame_ {0};
 };
 
 }

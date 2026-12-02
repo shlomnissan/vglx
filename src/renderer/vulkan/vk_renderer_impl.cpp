@@ -73,15 +73,20 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         );
     }
 
-    auto frame = vk_create_frame(device_);
-    if (frame.has_value()) {
-        frame_ = std::move(frame.value());
-    } else {
-        vk_destroy_swapchain(device_, swapchain_);
-        vk_destroy_device(device_);
-        vk_destroy_surface(instance_, surface_);
-        vk_destroy_instance(instance_);
-        return std::unexpected(frame.error());
+    for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
+        auto frame = vk_create_frame(device_);
+        if (frame.has_value()) {
+            frames_[i] = std::move(frame.value());
+        } else {
+            for (auto j = std::size_t {0}; j < i; ++j) {
+                vk_destroy_frame(device_, frames_[j]);
+            }
+            vk_destroy_swapchain(device_, swapchain_);
+            vk_destroy_device(device_);
+            vk_destroy_surface(instance_, surface_);
+            vk_destroy_instance(instance_);
+            return std::unexpected(frame.error());
+        }
     }
 
     window_ = &window;
@@ -104,7 +109,9 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {};
     }
 
-    auto result = vkWaitForFences(device_.handle, 1, &frame_.in_flight, VK_TRUE, UINT64_MAX);
+    const auto& frame = frames_[current_frame_];
+
+    auto result = vkWaitForFences(device_.handle, 1, &frame.in_flight, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
         return std::unexpected(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
@@ -132,7 +139,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {};
     }
 
-    auto next_image = vk_acquire_next_image(device_, swapchain_, frame_);
+    auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
     if (!next_image.has_value()) {
         return std::unexpected(next_image.error());
     }
@@ -144,14 +151,14 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto& image = swapchain_.images[*next_image.value()];
 
-    auto command_result = vk_cmd_begin_recording(frame_.command_buffer);
+    auto command_result = vk_cmd_begin_recording(frame.command_buffer);
     if (!command_result.has_value()) {
         return std::unexpected(command_result.error());
     }
 
     vk_cmd_transition_image_layout({
         .image = image.handle,
-        .command_buffer = frame_.command_buffer,
+        .command_buffer = frame.command_buffer,
         .new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .src_access = VK_ACCESS_2_NONE,
@@ -186,15 +193,15 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .pColorAttachments = &attachment
     };
 
-    vkCmdBeginRendering(frame_.command_buffer, &rendering_info);
+    vkCmdBeginRendering(frame.command_buffer, &rendering_info);
 
     // render commands
 
-    vkCmdEndRendering(frame_.command_buffer);
+    vkCmdEndRendering(frame.command_buffer);
 
     vk_cmd_transition_image_layout({
         .image = image.handle,
-        .command_buffer = frame_.command_buffer,
+        .command_buffer = frame.command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .new_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -203,14 +210,14 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_NONE
     });
 
-    command_result = vk_cmd_end_recording(frame_.command_buffer);
+    command_result = vk_cmd_end_recording(frame.command_buffer);
     if (!command_result.has_value()) {
         return std::unexpected(command_result.error());
     }
 
     command_result = vk_submit_frame({
         .device = device_,
-        .frame = frame_,
+        .frame = frame,
         .image = image
     });
 
@@ -226,6 +233,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     if (presentation_result.value() != VulkanPresentationResult::Presented) {
         recreate_swapchain_ = true;
     }
+
+    current_frame_ = (current_frame_ + 1) % kMaxFramesInFlight;
 
     return {};
 }
@@ -247,7 +256,9 @@ auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 Renderer::Impl::~Impl() {
     if (device_.handle != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_.handle);
-        vk_destroy_frame(device_, frame_);
+        for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
+            vk_destroy_frame(device_, frames_[i]);
+        }
     }
 
     if (swapchain_.handle != VK_NULL_HANDLE) {
