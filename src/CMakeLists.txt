@@ -82,6 +82,8 @@ set(SOURCE_CODE
 )
 
 set(VULKAN_SOURCES
+    "renderer/shared/shader_compiler.cpp"
+    "renderer/shared/shader_compiler.hpp"
     "renderer/vulkan/driver/vk_commands.cpp"
     "renderer/vulkan/driver/vk_device.cpp"
     "renderer/vulkan/driver/vk_driver.cpp"
