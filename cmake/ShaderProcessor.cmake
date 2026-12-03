@@ -5,9 +5,9 @@
 # common code that is included across multiple shaders at runtime.
 
 file(GLOB_RECURSE SHADERS CONFIGURE_DEPENDS
-    "${PROJECT_SOURCE_DIR}/src/shaders/*.vert"
-    "${PROJECT_SOURCE_DIR}/src/shaders/*.frag"
-    "${PROJECT_SOURCE_DIR}/src/shaders/*.glsl"
+    "${PROJECT_SOURCE_DIR}/src/*.vert"
+    "${PROJECT_SOURCE_DIR}/src/*.frag"
+    "${PROJECT_SOURCE_DIR}/src/*.glsl"
 )
 
 foreach(SHADER IN LISTS SHADERS)

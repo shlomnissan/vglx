@@ -14,6 +14,7 @@
 **/debug/
 **/release/
 src/shaders/**/*.h
+src/renderer/vulkan/shaders/**/*.h
 CMakeUserPresets.json
 
 # imgui
