@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Added
 
 - `Window::VSync()` returns the vertical sync setting
+- Vendored glslang for runtime GLSL compilation in the Vulkan backend.
 
 ### Changed
 

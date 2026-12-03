@@ -23,7 +23,8 @@ VGLX vendors all of its dependencies directly inside the repository. Nothing is 
 | Dependency                                | Version | Location       | Description                                                                         |
 | ----------------------------------------- | ------- | -------------- | ----------------------------------------------------------------------------------- |
 | [Glad](https://glad.dav1d.de/)            | 0.1.36  | `vendor/glad`  | OpenGL function loader generated from [glad.dav1d.de](https://glad.dav1d.de/).      |
-| [GLFW](https://glfw.org/)                 | 3.5.0   | `vendor/glfw`  | Cross-platform window/input/context management (with minor internal modifications). |
+| [GLFW](https://glfw.org/)                 | 3.5.0   | `vendor/glfw`  | Cross-platform window/input/context management. |
+| [glslang](https://github.com/KhronosGroup/glslang) | `5ed4003a` | `vendor/glslang` | Runtime GLSL-to-SPIR-V compiler for the Vulkan backend. |
 | [ImGui](https://github.com/ocornut/imgui) | 1.92.1  | `vendor/imgui` | **Optional** immediate-mode UI library for in-engine tools and examples.            |
 | [VMA](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | 3.4.0 | `vendor/vma` | Vulkan memory allocator. Used only by the experimental Vulkan backend. |
 | [volk](https://github.com/zeux/volk)      | 1.4.350 | `vendor/volk`  | Vulkan meta-loader. Used only by the experimental Vulkan backend.                   |

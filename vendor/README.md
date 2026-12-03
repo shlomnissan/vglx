@@ -26,6 +26,22 @@ Files generated from upstream web instance:
 - License: zlib/libpng
 
 
+## glslang
+
+- Upstream: https://github.com/KhronosGroup/glslang
+- Revision: `5ed4003a18a10a9d1bd7e43aaf1664499abffa83`
+- License: glslang (see `glslang/LICENSE.txt`)
+
+Runtime GLSL-to-SPIR-V compiler, built only for the experimental Vulkan backend.
+The compiler and default resource limits are linked statically. HLSL, SPIRV-Tools
+optimizer support, standalone tools, tests, and upstream installation rules are
+disabled. No installed shader compiler, Python, or additional compiler dependency
+is required for this configuration.
+
+Upstream sources and licenses are retained without code changes. CI infrastructure,
+upstream ignore files, and the large test suites are omitted.
+
+
 ## imgui
 
 - Upstream: https://github.com/ocornut/imgui
