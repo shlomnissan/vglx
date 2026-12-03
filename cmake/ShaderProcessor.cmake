@@ -4,7 +4,11 @@
 # It makes a distinction between shaders and includes. Includes are used for
 # common code that is included across multiple shaders at runtime.
 
-file(GLOB_RECURSE SHADERS CONFIGURE_DEPENDS "**/*.vert" "**/*.frag" "**/*.glsl")
+file(GLOB_RECURSE SHADERS CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/src/shaders/*.vert"
+    "${PROJECT_SOURCE_DIR}/src/shaders/*.frag"
+    "${PROJECT_SOURCE_DIR}/src/shaders/*.glsl"
+)
 
 foreach(SHADER IN LISTS SHADERS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SHADER})
