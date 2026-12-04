@@ -86,6 +86,8 @@ private:
     std::optional<std::string> fatal_error_;
 
     uint8_t current_frame_ {0};
+
+    auto RenderObjects(const VulkanFrame& frame, Scene* scene, Camera* camera) -> void;
 };
 
 }

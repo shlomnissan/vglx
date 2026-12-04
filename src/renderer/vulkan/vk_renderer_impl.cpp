@@ -105,6 +105,13 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
+auto Renderer::Impl::RenderObjects(const VulkanFrame& frame, Scene* scene, Camera* camera) -> void {
+    auto cmd = frame.command_buffer;
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, test_pipeline_.handle);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+}
+
 auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
     if (fatal_error_) {
         return {.status = RenderStatus::Fatal, .message = *fatal_error_};
@@ -215,7 +222,24 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     vkCmdBeginRendering(frame.command_buffer, &rendering_info);
 
-    // render commands
+    auto& extent = swapchain_.extent;
+    auto vw = static_cast<float>(extent.width);
+    auto vh = static_cast<float>(extent.height);
+    auto viewport = VkViewport {
+        .x = 0.0f,
+        .y = vh,
+        .width = vw,
+        .height = -vh,
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f
+    };
+
+    auto scissor = VkRect2D {.offset = {0, 0}, .extent = extent};
+
+    vkCmdSetViewport(frame.command_buffer, 0, 1, &viewport);
+    vkCmdSetScissor(frame.command_buffer, 0, 1, &scissor);
+
+    RenderObjects(frame, scene, camera);
 
     vkCmdEndRendering(frame.command_buffer);
 
