@@ -74,6 +74,8 @@ private:
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
 
+    VulkanPipeline test_pipeline_;
+
     std::array<VulkanFrame, kMaxFramesInFlight> frames_;
 
     Renderer::Limits limits_;

@@ -77,6 +77,11 @@ struct VulkanSwapchain {
     VkExtent2D extent {};
 };
 
+struct VulkanPipeline {
+    VkPipeline handle {VK_NULL_HANDLE};
+    VkPipelineLayout layout {VK_NULL_HANDLE};
+};
+
 struct VulkanFrame {
     VkCommandBuffer command_buffer {VK_NULL_HANDLE};
     VkFence in_flight {VK_NULL_HANDLE};
@@ -89,6 +94,11 @@ struct VulkanParamsCreateSwapchain {
     VkExtent2D extent;
     bool vsync;
     VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
+};
+
+struct VulkanParamsCreatePipeline {
+    const VulkanDevice& device;
+    VkFormat color_format;
 };
 
 struct VulkanParamsSubmitFrame {
@@ -128,6 +138,8 @@ auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphor
 
 auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
 
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expected<VulkanPipeline, std::string>;
+
 auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
 
 auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
@@ -139,6 +151,8 @@ auto vk_cmd_begin_recording(VkCommandBuffer command_buffer) -> std::expected<voi
 auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
 auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
+
+auto vk_destroy_pipeline(const VulkanDevice& device, VulkanPipeline& pipeline) -> void;
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 

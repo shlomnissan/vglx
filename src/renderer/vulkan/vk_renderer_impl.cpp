@@ -92,6 +92,14 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
     window_ = &window;
 
+    auto test_pipeline = vk_create_pipeline({.device = device_, .color_format = swapchain_.format});
+    if (test_pipeline.has_value()) {
+        test_pipeline_ = std::move(test_pipeline.value());
+    } else {
+        // skip cleanup for test pipeline
+        return std::unexpected(test_pipeline.error());
+    }
+
     return {};
 }
 
@@ -278,6 +286,8 @@ Renderer::Impl::~Impl() {
             vk_destroy_frame(device_, frames_[i]);
         }
     }
+
+    vk_destroy_pipeline(device_, test_pipeline_);
 
     if (swapchain_.handle != VK_NULL_HANDLE) {
         vk_destroy_swapchain(device_, swapchain_);
