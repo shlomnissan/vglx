@@ -75,6 +75,8 @@ private:
     VulkanSwapchain swapchain_;
 
     VulkanPipeline test_pipeline_;
+    VulkanBuffer test_position_buffer_;
+    VulkanBuffer test_color_buffer_;
 
     std::array<VulkanFrame, kMaxFramesInFlight> frames_;
 

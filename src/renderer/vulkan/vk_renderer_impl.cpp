@@ -10,6 +10,7 @@
 #include "core/window_impl.hpp"
 
 #include <format>
+#include <span>
 #include <utility>
 
 #include <vulkan/vk_enum_string_helper.h>
@@ -92,13 +93,44 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
     window_ = &window;
 
-    auto test_pipeline = vk_create_pipeline({.device = device_, .color_format = swapchain_.format});
-    if (test_pipeline.has_value()) {
-        test_pipeline_ = std::move(test_pipeline.value());
-    } else {
-        // skip cleanup for test pipeline
-        return std::unexpected(test_pipeline.error());
-    }
+    //
+    // TEST PASS (skips error handling)
+    //
+
+    auto vertex_positions = std::array {0.0f, 0.5f, 0.0f, -0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f};
+    auto vertex_colors = std::array {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+
+    test_pipeline_ = vk_create_pipeline({.device = device_, .color_format = swapchain_.format}).value();
+
+    test_position_buffer_ = vk_create_buffer({
+        .device = device_,
+        .size = vertex_positions.size() * sizeof(float),
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
+    }).value();
+
+    test_color_buffer_ = vk_create_buffer({
+        .device = device_,
+        .size = vertex_colors.size() * sizeof(float),
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
+    }).value();
+
+    vk_copy_data_to_buffer({
+        .device = device_,
+        .data = std::as_bytes(std::span{vertex_positions}),
+        .destination = test_position_buffer_,
+        .destination_offset = 0
+    });
+
+    vk_copy_data_to_buffer({
+        .device = device_,
+        .data = std::as_bytes(std::span{vertex_colors}),
+        .destination = test_color_buffer_,
+        .destination_offset = 0
+    });
+
+    //
+    //
+    //
 
     return {};
 }
@@ -319,7 +351,17 @@ Renderer::Impl::~Impl() {
         }
     }
 
+    //
+    // TEST PASS
+    //
+
+    vk_destroy_buffer(device_, test_position_buffer_);
+    vk_destroy_buffer(device_, test_color_buffer_);
     vk_destroy_pipeline(device_, test_pipeline_);
+
+    //
+    //
+    //
 
     if (swapchain_.handle != VK_NULL_HANDLE) {
         vk_destroy_swapchain(device_, swapchain_);

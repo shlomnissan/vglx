@@ -127,8 +127,8 @@ struct VulkanParamsCreateBuffer {
 
 struct VulkanParamsCopyDataToBuffer {
     const VulkanDevice& device;
-    const VulkanBuffer& destination;
     std::span<const std::byte> data;
+    const VulkanBuffer& destination;
     VkDeviceSize destination_offset {0};
 };
 
