@@ -58,6 +58,7 @@ struct VulkanDevice {
     VulkanQueue present {};
 
     VkCommandPool graphics_command_pool {VK_NULL_HANDLE};
+    VkCommandPool transfer_command_pool {VK_NULL_HANDLE};
     VkCommandPool compute_command_pool {VK_NULL_HANDLE};
 
     VkPhysicalDeviceProperties properties {};
@@ -88,6 +89,12 @@ struct VulkanFrame {
     VkSemaphore image_available {VK_NULL_HANDLE};
 };
 
+struct VulkanBuffer {
+    VkBuffer handle {VK_NULL_HANDLE};
+    VkDeviceSize size {0u};
+    VmaAllocation allocation {VK_NULL_HANDLE};
+};
+
 struct VulkanParamsCreateSwapchain {
     const VulkanDevice& device;
     const VulkanSurface& surface;
@@ -101,10 +108,28 @@ struct VulkanParamsCreatePipeline {
     VkFormat color_format;
 };
 
-struct VulkanParamsSubmitFrame {
+struct VulkanParamsSubmitCommandBuffer {
+    VkQueue queue;
+    VkCommandBuffer command_buffer;
+    VkSemaphore wait_semaphore {VK_NULL_HANDLE};
+    VkPipelineStageFlags2 wait_stage {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    VkSemaphore signal_semaphore {VK_NULL_HANDLE};
+    VkPipelineStageFlags2 signal_stage {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    VkFence fence {VK_NULL_HANDLE};
+};
+
+struct VulkanParamsCreateBuffer {
     const VulkanDevice& device;
-    const VulkanFrame& frame;
-    const VulkanSwapchainImage& image;
+    VkDeviceSize size;
+    VkBufferUsageFlags usage;
+    VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+};
+
+struct VulkanParamsCopyDataToBuffer {
+    const VulkanDevice& device;
+    const VulkanBuffer& destination;
+    std::span<const std::byte> data;
+    VkDeviceSize destination_offset {0};
 };
 
 struct VulkanParamsTransitionImageLayout {
@@ -140,13 +165,21 @@ auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, s
 
 auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expected<VulkanPipeline, std::string>;
 
-auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
+auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<VulkanBuffer, std::string>;
 
-auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string>;
+auto vk_copy_data_to_buffer(const VulkanParamsCopyDataToBuffer& params) -> std::expected<void, std::string>;
+
+auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
 
 auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string>;
 
-auto vk_cmd_begin_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> std::expected<VkCommandBuffer, std::string>;
+
+auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCommandBuffer command_buffer) -> void;
+
+auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> std::expected<void, std::string>;
+
+auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> std::expected<void, std::string>;
 
 auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
 
@@ -165,5 +198,7 @@ auto vk_destroy_device(VulkanDevice& device) -> void;
 auto vk_destroy_surface(const VulkanInstance& instance, VulkanSurface& surface) -> void;
 
 auto vk_destroy_instance(VulkanInstance& instance) -> void;
+
+auto vk_destroy_buffer(const VulkanDevice& device, VulkanBuffer& buffer) -> void;
 
 }

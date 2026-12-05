@@ -259,10 +259,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error());
     }
 
-    command_result = vk_submit_frame({
-        .device = device_,
-        .frame = frame,
-        .image = image
+    result = vkResetFences(device_.handle, 1, &frame.in_flight);
+    if (result != VK_SUCCESS) {
+        return fail(std::format("Failed to reset frame-in-flight fence: {}", string_VkResult(result)));
+    }
+
+    command_result = vk_submit_command_buffer({
+        .queue = device_.graphics.handle,
+        .command_buffer = frame.command_buffer,
+        .wait_semaphore = frame.image_available,
+        .wait_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .signal_semaphore = image.render_finished,
+        .fence = frame.in_flight
     });
 
     if (!command_result.has_value()) {

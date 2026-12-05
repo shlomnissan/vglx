@@ -36,23 +36,6 @@ auto destroy_fence(const VulkanDevice& device, VkFence fence) -> void {
     }
 }
 
-auto allocate_graphics_command_buffer(const VulkanDevice& device) -> std::expected<VkCommandBuffer, std::string> {
-    auto allocate_info = VkCommandBufferAllocateInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = device.graphics_command_pool,
-        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1
-    };
-
-    auto command_buffer = VkCommandBuffer {VK_NULL_HANDLE};
-    auto result = vkAllocateCommandBuffers(device.handle, &allocate_info, &command_buffer);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create graphics command buffer: {}", string_VkResult(result)));
-    }
-
-    return command_buffer;
-}
-
 }
 
 auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string> {
@@ -85,7 +68,7 @@ auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, s
     }
     frame.image_available = semaphore.value();
 
-    auto command_buffer = allocate_graphics_command_buffer(device);
+    auto command_buffer = vk_allocate_command_buffer(device, device.graphics_command_pool);
     if (!command_buffer.has_value()) {
         vk_destroy_frame(device, frame);
         return std::unexpected(command_buffer.error());
@@ -107,47 +90,6 @@ auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& sw
     }
 
     return std::unexpected(std::format("Failed to acquire swapchain image: {}", string_VkResult(result)));
-}
-
-auto vk_submit_frame(const VulkanParamsSubmitFrame& params) -> std::expected<void, std::string> {
-    auto submit_wait_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = params.frame.image_available,
-        .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
-    };
-
-    auto submit_signal_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = params.image.render_finished,
-        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
-    };
-
-    auto submit_command_buffer_info = VkCommandBufferSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-        .commandBuffer = params.frame.command_buffer
-    };
-
-    auto submit_info = VkSubmitInfo2 {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .waitSemaphoreInfoCount = 1u,
-        .pWaitSemaphoreInfos = &submit_wait_info,
-        .commandBufferInfoCount = 1u,
-        .pCommandBufferInfos = &submit_command_buffer_info,
-        .signalSemaphoreInfoCount = 1u,
-        .pSignalSemaphoreInfos = &submit_signal_info
-    };
-
-    auto result = vkResetFences(params.device.handle, 1, &params.frame.in_flight);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to reset frame-in-flight fence: {}", string_VkResult(result)));
-    }
-
-    result = vkQueueSubmit2(params.device.graphics.handle, 1, &submit_info, params.frame.in_flight);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to submit graphics command buffer: {}", string_VkResult(result)));
-    }
-
-    return {};
 }
 
 auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string> {
@@ -172,10 +114,7 @@ auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, ui
 }
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void {
-    if (frame.command_buffer != VK_NULL_HANDLE) {
-        vkFreeCommandBuffers(device.handle, device.graphics_command_pool, 1, &frame.command_buffer);
-    }
-
+    vk_free_command_buffer(device, device.graphics_command_pool, frame.command_buffer);
     vk_destroy_semaphore(device, frame.image_available);
     destroy_fence(device, frame.in_flight);
 
