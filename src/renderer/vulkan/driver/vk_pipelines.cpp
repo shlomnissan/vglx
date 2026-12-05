@@ -71,10 +71,40 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expect
         }
     };
 
+    auto vertex_input_bindings = std::array {
+        VkVertexInputBindingDescription {
+            .binding = 0u,
+            .stride = 3 * sizeof(float),
+            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+        },
+        VkVertexInputBindingDescription {
+            .binding = 1u,
+            .stride = 3 * sizeof(float),
+            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+        }
+    };
+
+    auto vertex_input_attributes = std::array {
+        VkVertexInputAttributeDescription {
+            .location = 0u,
+            .binding = 0u,
+            .format = VK_FORMAT_R32G32B32_SFLOAT,
+            .offset = 0u
+        },
+        VkVertexInputAttributeDescription {
+            .location = 1u,
+            .binding = 1u,
+            .format = VK_FORMAT_R32G32B32_SFLOAT,
+            .offset = 0u
+        }
+    };
+
     auto vertex_input = VkPipelineVertexInputStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .vertexBindingDescriptionCount = 0,
-        .vertexAttributeDescriptionCount = 0
+        .vertexBindingDescriptionCount = static_cast<uint32_t>(vertex_input_bindings.size()),
+        .pVertexBindingDescriptions = vertex_input_bindings.data(),
+        .vertexAttributeDescriptionCount = static_cast<uint32_t>(vertex_input_attributes.size()),
+        .pVertexAttributeDescriptions = vertex_input_attributes.data()
     };
 
     auto input_assembly = VkPipelineInputAssemblyStateCreateInfo {

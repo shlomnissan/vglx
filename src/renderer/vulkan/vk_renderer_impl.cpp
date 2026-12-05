@@ -141,6 +141,12 @@ auto Renderer::Impl::RenderObjects(const VulkanFrame& frame, Scene* scene, Camer
     auto cmd = frame.command_buffer;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, test_pipeline_.handle);
+
+    const std::array buffers = {test_position_buffer_.handle, test_color_buffer_.handle};
+    const std::array<VkDeviceSize, 2> offsets = {0, 0};
+
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers.data(), offsets.data());
+
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }
 
