@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 
 const canvas = ref<HTMLCanvasElement | null>(null)
+const showContent = ref(false)
 
 const MAX_PIXEL_RATIO = 2
 const GAS_SCALE = 0.5
@@ -9,6 +10,11 @@ const STAR_CAPACITY = 16000
 const STAR_AREA = 380
 const STAR_SEED = 11
 const STAR_STRIDE = 7
+
+const STAR_FADE_START = 0.15
+const STAR_FADE_END = 1.05
+const GAS_FADE_START = 0.65
+const MOTION_START = 1.75
 
 const SCREEN_VERT = `#version 300 es
 void main() {
@@ -19,6 +25,7 @@ const GAS_FRAG = `#version 300 es
 precision highp float;
 uniform vec2 u_resolution;
 uniform float u_time;
+uniform float u_opacity;
 uniform vec4 u_shield;
 out vec4 o_color;
 
@@ -92,7 +99,7 @@ void main() {
 
   vec3 color = mix(BG, DEEP, smoothstep(0.26, 0.92, height));
   color += tint * (density * (min(frame, 1.0) + CORE * core) + 0.12 * cloud * core) * shield * GLOW;
-  o_color = vec4(color, 1.0);
+  o_color = vec4(mix(BG, color, u_opacity), 1.0);
 }`
 
 const BLIT_FRAG = `#version 300 es
@@ -121,6 +128,7 @@ uniform vec2 u_focus;
 uniform float u_reach;
 uniform float u_pixelRatio;
 uniform float u_time;
+uniform float u_opacity;
 uniform vec4 u_shield;
 out vec3 v_light;
 out vec2 v_shape;
@@ -154,7 +162,7 @@ void main() {
   float shield = mix(SHIELD_FLOOR, 1.0, smoothstep(0.55, 1.3, length((pixel - u_shield.xy) / u_shield.zw)));
   float luminosity = a_look.x * mix(1.0, 0.5, phase);
 
-  v_light = starColor(a_look.y) * luminosity * fade * twinkle * shield * BRIGHTNESS;
+  v_light = starColor(a_look.y) * luminosity * fade * twinkle * shield * BRIGHTNESS * u_opacity;
   v_shape = u_pixelRatio * vec2(4.0 + 12.0 * pow(a_look.x, 3.0), 0.55 + 0.3 * a_look.x);
   gl_PointSize = v_shape.x;
 }`
@@ -194,6 +202,7 @@ let frameRequest = 0
 let lastFrameTime = 0
 let elapsed = 0
 let onScreen = true
+let navBar: HTMLElement | null = null
 let visibilityObserver: IntersectionObserver | null = null
 let resizeObserver: ResizeObserver | null = null
 let reducedMotion: MediaQueryList | null = null
@@ -265,9 +274,9 @@ function init(el: HTMLCanvasElement) {
   stars = link(STAR_VERT, STAR_FRAG)
   if (!gas || !blit || !stars) return false
 
-  gasUniforms = uniforms(gas, ['resolution', 'time', 'shield'])
+  gasUniforms = uniforms(gas, ['resolution', 'time', 'opacity', 'shield'])
   blitUniforms = uniforms(blit, ['gas', 'resolution'])
-  starUniforms = uniforms(stars, ['resolution', 'focus', 'reach', 'pixelRatio', 'time', 'shield'])
+  starUniforms = uniforms(stars, ['resolution', 'focus', 'reach', 'pixelRatio', 'time', 'opacity', 'shield'])
 
   screenArray = gl.createVertexArray()
 
@@ -299,16 +308,26 @@ function init(el: HTMLCanvasElement) {
   return true
 }
 
+function fade(start: number, end: number) {
+  const t = Math.max(0, Math.min(1, (elapsed - start) / (end - start)))
+  return t * t * (3 - 2 * t)
+}
+
 function draw() {
   const el = canvas.value
   if (!gl || !el) return
+  const motionTime = Math.max(0, elapsed - MOTION_START)
+  const starOpacity = fade(STAR_FADE_START, STAR_FADE_END)
+  if (!showContent.value) navBar?.style.setProperty('--hero-star-opacity', String(starOpacity))
+  showContent.value = elapsed >= MOTION_START
   gl.disable(gl.BLEND)
   gl.bindVertexArray(screenArray)
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget)
   gl.viewport(0, 0, gasSize[0], gasSize[1])
   gl.useProgram(gas)
-  gl.uniform1f(gasUniforms.time, elapsed)
+  gl.uniform1f(gasUniforms.time, motionTime)
+  gl.uniform1f(gasUniforms.opacity, fade(GAS_FADE_START, MOTION_START))
   gl.drawArrays(gl.TRIANGLES, 0, 3)
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -319,7 +338,8 @@ function draw() {
   gl.enable(gl.BLEND)
   gl.useProgram(stars)
   gl.bindVertexArray(starArray)
-  gl.uniform1f(starUniforms.time, elapsed)
+  gl.uniform1f(starUniforms.time, motionTime)
+  gl.uniform1f(starUniforms.opacity, starOpacity)
   gl.drawArrays(gl.POINTS, 0, starCount)
 }
 
@@ -397,7 +417,8 @@ function animating() {
 }
 
 function frame(now: number) {
-  elapsed += Math.min((now - lastFrameTime) / 1000, 0.1)
+  const delta = Math.max(0, (now - lastFrameTime) / 1000)
+  elapsed += elapsed < MOTION_START ? delta : Math.min(delta, 0.1)
   lastFrameTime = now
   draw()
   frameRequest = animating() ? requestAnimationFrame(frame) : 0
@@ -409,12 +430,27 @@ function startIfIdle() {
   frameRequest = requestAnimationFrame(frame)
 }
 
+function syncMotionPreference() {
+  if (reducedMotion?.matches) {
+    cancelAnimationFrame(frameRequest)
+    frameRequest = 0
+    elapsed = Math.max(elapsed, MOTION_START)
+    draw()
+  } else {
+    startIfIdle()
+  }
+}
+
 onMounted(() => {
   const el = canvas.value
-  if (!el || !init(el)) return
+  if (!el || !init(el)) {
+    showContent.value = true
+    return
+  }
 
+  navBar = document.querySelector<HTMLElement>('.VPNavBar')
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  reducedMotion.addEventListener('change', startIfIdle)
+  reducedMotion.addEventListener('change', syncMotionPreference)
 
   visibilityObserver = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting
@@ -427,35 +463,34 @@ onMounted(() => {
   const hero = document.querySelector('.VPHomeHero')
   if (hero) resizeObserver.observe(hero)
 
+  if (reducedMotion.matches) elapsed = MOTION_START
   resize()
   el.classList.add('ready')
   startIfIdle()
 })
 
 onBeforeUnmount(() => {
+  navBar?.style.removeProperty('--hero-star-opacity')
   cancelAnimationFrame(frameRequest)
   frameRequest = 0
   visibilityObserver?.disconnect()
   resizeObserver?.disconnect()
-  reducedMotion?.removeEventListener('change', startIfIdle)
+  reducedMotion?.removeEventListener('change', syncMotionPreference)
   gl?.getExtension('WEBGL_lose_context')?.loseContext()
   gl = null
 })
 </script>
 
 <template>
-  <div class="hero-nebula" aria-hidden="true">
+  <div class="hero-nebula" :class="{ 'show-content': showContent }" aria-hidden="true">
     <canvas ref="canvas" />
   </div>
 </template>
 
 <style scoped>
 .hero-nebula {
-  position: absolute;
-  top: calc(var(--vp-nav-height) * -1);
-  left: 0;
-  width: 100%;
-  height: 780px;
+  grid-area: 1 / 1;
+  position: relative;
   overflow: hidden;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
@@ -463,20 +498,15 @@ onBeforeUnmount(() => {
 }
 
 canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  opacity: 0;
-  transition: opacity 1.2s ease;
+  visibility: hidden;
 }
 
 canvas.ready {
-  opacity: 1;
-}
-
-@media (max-width: 640px) {
-  .hero-nebula {
-    height: 640px;
-  }
+  visibility: visible;
 }
 </style>
