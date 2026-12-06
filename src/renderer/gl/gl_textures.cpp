@@ -73,7 +73,7 @@ auto apply_sampler_params(GLenum target, const Texture* tex) -> void {
 }
 
 GLTextures::GLTextures() {
-    current_texture_ids_.resize(std::max(16, gl::limits().max_texture_units), 0);
+    current_texture_ids_.resize(std::max(16u, gl::limits().max_texture_units), 0);
 }
 
 auto GLTextures::Bind(const std::shared_ptr<Texture>& texture, uint8_t texture_unit) -> GLuint {

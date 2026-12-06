@@ -21,7 +21,7 @@ namespace {
 
 struct VulkanPhysicalDevice {
     VkPhysicalDevice handle {VK_NULL_HANDLE};
-    VkPhysicalDeviceProperties properties {};
+    VkPhysicalDeviceType type {VK_PHYSICAL_DEVICE_TYPE_OTHER};
     VulkanDeviceFeatures features {};
     std::optional<uint32_t> graphics_queue_family {std::nullopt};
     std::optional<uint32_t> present_queue_family {std::nullopt};
@@ -88,7 +88,7 @@ auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::exp
 
         auto device = VulkanPhysicalDevice {
             .handle = d,
-            .properties = properties
+            .type = properties.deviceType
         };
 
         vkGetPhysicalDeviceQueueFamilyProperties(d, &count, nullptr);
@@ -158,7 +158,7 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
         device.features.sampler_anisotropy = features.features.samplerAnisotropy;
 
         auto rating = 1;
-        if (device.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) rating += 100;
+        if (device.type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) rating += 100;
         if (device.features.sampler_anisotropy) rating += 10;
         if (device.is_shared_graphics_present_queue) rating += 5;
         if (device.is_dedicated_compute_queue) rating += 1;
@@ -258,9 +258,16 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
         .graphics = VulkanQueue {.family_index = physical_device.graphics_queue_family.value()},
         .compute = VulkanQueue {.family_index = physical_device.compute_queue_family.value()},
         .present = VulkanQueue {.family_index = physical_device.present_queue_family.value()},
-        .properties = physical_device.properties,
         .features = physical_device.features
     };
+
+    auto properties = VkPhysicalDeviceProperties2 {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &device.driver_properties
+    };
+
+    vkGetPhysicalDeviceProperties2(device.adapter, &properties);
+    device.device_properties = properties.properties;
 
     auto result = vkCreateDevice(physical_device.handle, &create_info, nullptr, &device.handle);
     if (result != VK_SUCCESS) {

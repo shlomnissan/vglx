@@ -20,6 +20,12 @@ namespace vglx::gl {
 
 namespace {
 
+auto query_limit(GLenum name) -> uint32_t {
+    GLint value {0};
+    glGetIntegerv(name, &value);
+    return static_cast<uint32_t>(value);
+}
+
 auto query_string(GLenum name) -> std::string {
     const auto* s = reinterpret_cast<const char*>(glGetString(name));
     return s ? std::string {s} : std::string {};
@@ -31,11 +37,11 @@ auto limits() -> const Renderer::Limits& {
     static const Renderer::Limits values = [] {
         auto l = Renderer::Limits {};
         glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &l.max_anisotropy);
-        glGetIntegerv(GL_MAX_SAMPLES, &l.max_samples);
-        glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &l.max_texture_units);
-        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &l.max_texture_size);
-        glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &l.max_cube_map_size);
-        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &l.max_renderbuffer_size);
+        l.max_samples = query_limit(GL_MAX_SAMPLES);
+        l.max_texture_units = query_limit(GL_MAX_TEXTURE_IMAGE_UNITS);
+        l.max_texture_size = query_limit(GL_MAX_TEXTURE_SIZE);
+        l.max_cube_map_size = query_limit(GL_MAX_CUBE_MAP_TEXTURE_SIZE);
+        l.max_renderbuffer_size = query_limit(GL_MAX_RENDERBUFFER_SIZE);
         return l;
     }();
     return values;

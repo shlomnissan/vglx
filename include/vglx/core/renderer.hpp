@@ -14,6 +14,7 @@
 #include "vglx/scene/scene.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <string>
@@ -95,11 +96,11 @@ public:
      */
     struct Limits {
         float max_anisotropy {1.0f}; ///< Max anisotropy for texture sampling.
-        int max_samples {0}; ///< Max MSAA sample count.
-        int max_texture_units {0}; ///< Max texture units per shader.
-        int max_texture_size {0}; ///< Max 2D texture dimension.
-        int max_cube_map_size {0}; ///< Max cube map face dimension.
-        int max_renderbuffer_size {0}; ///< Max renderbuffer dimension.
+        uint32_t max_samples {0}; ///< Max MSAA sample count.
+        uint32_t max_texture_units {0}; ///< Max texture units per shader.
+        uint32_t max_texture_size {0}; ///< Max 2D texture dimension.
+        uint32_t max_cube_map_size {0}; ///< Max cube map face dimension.
+        uint32_t max_renderbuffer_size {0}; ///< Max renderbuffer dimension.
     };
 
     /**

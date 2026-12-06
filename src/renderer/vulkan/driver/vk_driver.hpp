@@ -61,7 +61,10 @@ struct VulkanDevice {
     VkCommandPool transfer_command_pool {VK_NULL_HANDLE};
     VkCommandPool compute_command_pool {VK_NULL_HANDLE};
 
-    VkPhysicalDeviceProperties properties {};
+    VkPhysicalDeviceProperties device_properties {};
+    VkPhysicalDeviceDriverProperties driver_properties {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES
+    };
     VulkanDeviceFeatures features {};
 };
 

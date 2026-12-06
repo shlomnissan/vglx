@@ -50,7 +50,7 @@ struct GLSceneBuffer::Impl {
 
         const auto requested_samples = samples;
         if (is_msaa) {
-            samples = std::min(samples, gl::limits().max_samples);
+            samples = std::min(samples, static_cast<GLint>(gl::limits().max_samples));
         }
 
         DeleteBuffers();

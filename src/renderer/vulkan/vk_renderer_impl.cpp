@@ -8,14 +8,63 @@
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
 #include "core/window_impl.hpp"
+#include "utilities/logger.hpp"
 
+#include <algorithm>
+#include <bit>
 #include <format>
 #include <span>
 #include <utility>
 
+#include <glslang/Public/ShaderLang.h>
 #include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
+
+namespace {
+
+auto get_limits(const VulkanDevice& device) -> Renderer::Limits {
+    const auto& limits = device.device_properties.limits;
+
+    const auto sample_counts = limits.framebufferColorSampleCounts &
+                               limits.framebufferDepthSampleCounts &
+                               limits.framebufferStencilSampleCounts;
+
+    const auto texture_units = std::min({
+        limits.maxPerStageDescriptorSamplers, limits.maxPerStageDescriptorSampledImages,
+        limits.maxDescriptorSetSamplers, limits.maxDescriptorSetSampledImages,
+        limits.maxPerStageResources
+    });
+
+    return {
+        .max_anisotropy = device.features.sampler_anisotropy ? limits.maxSamplerAnisotropy : 1.0f,
+        .max_samples = std::bit_floor(sample_counts),
+        .max_texture_units = texture_units,
+        .max_texture_size = limits.maxImageDimension2D,
+        .max_cube_map_size = limits.maxImageDimensionCube,
+        .max_renderbuffer_size = std::min({
+            limits.maxImageDimension2D, limits.maxFramebufferWidth, limits.maxFramebufferHeight
+        })
+    };
+}
+
+auto get_driver_info(const VulkanDevice& device) -> Renderer::DriverInfo {
+    const auto version = device.device_properties.apiVersion;
+
+    return {
+        .vendor = device.driver_properties.driverName,
+        .renderer = device.device_properties.deviceName,
+        .version = std::format(
+            "Vulkan {}.{}.{}",
+            VK_API_VERSION_MAJOR(version),
+            VK_API_VERSION_MINOR(version),
+            VK_API_VERSION_PATCH(version)
+        ),
+        .glsl_version = glslang::GetGlslVersionString()
+    };
+}
+
+}
 
 Renderer::Impl::Impl(const Renderer::Parameters& params) : params_(params) {}
 
@@ -92,6 +141,14 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     }
 
     window_ = &window;
+
+    limits_ = get_limits(device_);
+    info_ = get_driver_info(device_);
+
+    Logger::Log(LogLevel::Info, "Vendor: {}", info_.vendor);
+    Logger::Log(LogLevel::Info, "Renderer: {}", info_.renderer);
+    Logger::Log(LogLevel::Info, "Version: {}", info_.version);
+    Logger::Log(LogLevel::Info, "GLSL Version: {}", info_.glsl_version);
 
     //
     // TEST PASS (skips error handling)
