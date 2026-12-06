@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <bit>
 #include <format>
-#include <span>
 #include <utility>
 
 #include <glslang/Public/ShaderLang.h>
@@ -150,61 +149,72 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     Logger::Log(LogLevel::Info, "Version: {}", info_.version);
     Logger::Log(LogLevel::Info, "GLSL Version: {}", info_.glsl_version);
 
-    //
     // TEST PASS (skips error handling)
-    //
-
-    auto vertex_positions = std::array {0.0f, 0.5f, 0.0f, -0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f};
-    auto vertex_colors = std::array {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-
     test_pipeline_ = vk_create_pipeline({.device = device_, .color_format = swapchain_.format}).value();
-
-    test_position_buffer_ = vk_create_buffer({
-        .device = device_,
-        .size = vertex_positions.size() * sizeof(float),
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-    }).value();
-
-    test_color_buffer_ = vk_create_buffer({
-        .device = device_,
-        .size = vertex_colors.size() * sizeof(float),
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-    }).value();
-
-    vk_copy_data_to_buffer({
-        .device = device_,
-        .data = std::as_bytes(std::span{vertex_positions}),
-        .destination = test_position_buffer_,
-        .destination_offset = 0
-    });
-
-    vk_copy_data_to_buffer({
-        .device = device_,
-        .data = std::as_bytes(std::span{vertex_colors}),
-        .destination = test_color_buffer_,
-        .destination_offset = 0
-    });
-
-    //
-    //
-    //
 
     return {};
 }
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
-auto Renderer::Impl::RenderObjects(const VulkanFrame& frame, Scene* scene, Camera* camera) -> void {
-    auto cmd = frame.command_buffer;
+auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::size_t {
+    scene->UpdateTransformHierarchy();
+    camera->UpdateViewMatrix();
+
+    render_lists_.ProcessScene(scene, camera);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, test_pipeline_.handle);
 
-    const std::array buffers = {test_position_buffer_.handle, test_color_buffer_.handle};
-    const std::array<VkDeviceSize, 2> offsets = {0, 0};
+    auto drawn = std::size_t {0};
+    for (auto* renderable : render_lists_.Opaque()) {
+        auto result = RenderObject(cmd, *renderable);
+        if (!result.has_value()) {
+            Logger::LogOnce(LogLevel::Error, "Skipped draw {}: {}", renderable->DisplayName(), result.error());
+            continue;
+        }
+        ++drawn;
+    }
 
-    vkCmdBindVertexBuffers(cmd, 0, 2, buffers.data(), offsets.data());
+    return drawn;
+}
 
-    vkCmdDraw(cmd, 3, 1, 0, 0);
+auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<void, std::string> {
+    const auto geometry = renderable.GetGeometry();
+
+    auto inputs = std::array {BufferAttribute::kPosition, BufferAttribute::kColor};
+    auto buffers = std::array<VkBuffer, inputs.size()> {};
+
+    for (auto binding = std::size_t {0}; binding < inputs.size(); ++binding) {
+        auto attribute = geometry->GetAttribute(inputs[binding]);
+        auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute);
+        if (!buffer.has_value()) {
+            return std::unexpected(buffer.error());
+        }
+
+        buffers[binding] = buffer->handle;
+    }
+
+    const auto index_count = geometry->GetIndexData().size();
+    if (!std::in_range<uint32_t>(index_count)) {
+        return std::unexpected("Index count exceeds the draw limit.");
+    }
+
+    const auto indices = geometry_buffers_.GetIndexBuffer(*geometry);
+    if (!indices.has_value()) {
+        return std::unexpected(indices.error());
+    }
+
+    const auto offsets = std::array<VkDeviceSize, inputs.size()> {};
+    vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
+
+    if (indices->handle != VK_NULL_HANDLE) {
+        vkCmdBindIndexBuffer(cmd, indices->handle, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), 1, 0, 0, 0);
+    } else {
+        vkCmdDraw(cmd, geometry->VertexCount(), 1, 0, 0);
+    }
+
+    return {};
 }
 
 auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
@@ -218,6 +228,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     if (target != nullptr) {
         return {.status = RenderStatus::InvalidRequest, .message = "Vulkan renderer doesn't support render targets yet"};
+    }
+
+    if (scene == nullptr || camera == nullptr) {
+        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan rendering requires a scene and camera"};
     }
 
     if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
@@ -334,7 +348,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     vkCmdSetViewport(frame.command_buffer, 0, 1, &viewport);
     vkCmdSetScissor(frame.command_buffer, 0, 1, &scissor);
 
-    RenderObjects(frame, scene, camera);
+    const auto drawn = RenderScene(frame.command_buffer, scene, camera);
 
     vkCmdEndRendering(frame.command_buffer);
 
@@ -372,6 +386,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error());
     }
 
+    rendered_objects_per_frame_ = drawn;
     auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
     if (!presentation_result.has_value()) {
         return fail(presentation_result.error());
@@ -415,17 +430,8 @@ Renderer::Impl::~Impl() {
         }
     }
 
-    //
     // TEST PASS
-    //
-
-    vk_destroy_buffer(device_, test_position_buffer_);
-    vk_destroy_buffer(device_, test_color_buffer_);
     vk_destroy_pipeline(device_, test_pipeline_);
-
-    //
-    //
-    //
 
     if (swapchain_.handle != VK_NULL_HANDLE) {
         vk_destroy_swapchain(device_, swapchain_);

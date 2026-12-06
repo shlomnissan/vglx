@@ -10,6 +10,8 @@
 #include "vglx/core/renderer.hpp"
 #include "vglx/core/window.hpp"
 
+#include "core/render_lists.hpp"
+
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 
@@ -52,7 +54,7 @@ public:
     auto SetShadowMap(ShadowMap shadow_map) -> void;
 
     [[nodiscard]] auto RenderedObjectsPerFrame() const {
-        return std::size_t {0};
+        return rendered_objects_per_frame_;
     }
 
     [[nodiscard]] auto GetLimits() const -> const Renderer::Limits& {
@@ -74,25 +76,27 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
-
     VKGeometryBuffers geometry_buffers_ {device_};
-
     VulkanPipeline test_pipeline_;
-    VulkanBuffer test_position_buffer_;
-    VulkanBuffer test_color_buffer_;
+
+    RenderLists render_lists_;
 
     std::array<VulkanFrame, kMaxFramesInFlight> frames_;
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;
 
-    bool recreate_swapchain_ {false};
-
     std::optional<std::string> fatal_error_;
+
+    std::size_t rendered_objects_per_frame_ {0};
 
     uint8_t current_frame_ {0};
 
-    auto RenderObjects(const VulkanFrame& frame, Scene* scene, Camera* camera) -> void;
+    bool recreate_swapchain_ {false};
+
+    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::size_t;
+
+    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<void, std::string>;
 };
 
 }

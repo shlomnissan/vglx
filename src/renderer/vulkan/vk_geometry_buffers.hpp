@@ -29,9 +29,9 @@ struct VKGeometryBuffers {
         VulkanBuffer buffer;
     };
 
-    std::shared_ptr<bool> alive { std::make_shared<bool>(true) };
-
     std::unordered_map<std::string, Entry> cache {};
+
+    std::shared_ptr<bool> alive { std::make_shared<bool>(true) };
 
     const VulkanDevice& device;
 
