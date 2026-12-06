@@ -352,6 +352,7 @@ auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 Renderer::Impl::~Impl() {
     if (device_.handle != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_.handle);
+        geometry_buffers_.Destroy();
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i]);
         }

@@ -11,6 +11,7 @@
 #include "vglx/core/window.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_geometry_buffers.hpp"
 
 #include <array>
 #include <cstdint>
@@ -73,6 +74,8 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
+
+    VKGeometryBuffers geometry_buffers_ {device_};
 
     VulkanPipeline test_pipeline_;
     VulkanBuffer test_position_buffer_;
