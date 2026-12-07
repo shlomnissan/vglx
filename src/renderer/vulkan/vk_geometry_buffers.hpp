@@ -26,7 +26,7 @@ namespace vglx {
 struct VKGeometryBuffers {
     struct Entry {
         uint32_t version;
-        VulkanBuffer buffer;
+        std::shared_ptr<VulkanBuffer> buffer;
     };
 
     std::unordered_map<std::string, Entry> cache {};
@@ -43,11 +43,11 @@ struct VKGeometryBuffers {
     auto operator=(const VKGeometryBuffers&) -> VKGeometryBuffers& = delete;
     auto operator=(VKGeometryBuffers&&) -> VKGeometryBuffers& = delete;
 
-    auto GetVertexAttributeBuffer(BufferAttribute& attribute) -> std::expected<VulkanBuffer, std::string>;
+    auto GetVertexAttributeBuffer(BufferAttribute& attribute) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
 
-    auto GetIndexBuffer(Geometry& geometry) -> std::expected<VulkanBuffer, std::string>;
+    auto GetIndexBuffer(Geometry& geometry) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
 
-    auto GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage) -> std::expected<VulkanBuffer, std::string>;
+    auto GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
 
     auto RegisterEviction(Disposable& disposable, const std::string& uuid) -> void;
 

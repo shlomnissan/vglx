@@ -191,7 +191,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return std::unexpected(buffer.error());
         }
 
-        buffers[binding] = buffer->handle;
+        buffers[binding] = buffer.value()->handle;
     }
 
     const auto index_count = geometry->GetIndexData().size();
@@ -207,8 +207,8 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     const auto offsets = std::array<VkDeviceSize, inputs.size()> {};
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
 
-    if (indices->handle != VK_NULL_HANDLE) {
-        vkCmdBindIndexBuffer(cmd, indices->handle, 0, VK_INDEX_TYPE_UINT32);
+    if (indices.value()) {
+        vkCmdBindIndexBuffer(cmd, indices.value()->handle, 0, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), 1, 0, 0, 0);
     } else {
         vkCmdDraw(cmd, geometry->VertexCount(), 1, 0, 0);
