@@ -25,44 +25,6 @@ constexpr auto kPreferredPresentModeVSyncOff = VK_PRESENT_MODE_IMMEDIATE_KHR;
 constexpr auto kPreferredPresentModeVSyncOn = VK_PRESENT_MODE_MAILBOX_KHR;
 constexpr auto kPreferredCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 
-struct VulkanCreateImageViewParams {
-    const VulkanDevice& device;
-    VkImage image;
-    VkFormat format;
-    VkImageAspectFlags aspect_flags;
-    uint32_t mip_levels;
-};
-
-auto create_image_view(const VulkanCreateImageViewParams& params) -> std::expected<VkImageView, std::string> {
-    auto create_info = VkImageViewCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = params.image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = params.format,
-        .subresourceRange = {
-            .aspectMask = params.aspect_flags,
-            .baseMipLevel = 0,
-            .levelCount = params.mip_levels,
-            .baseArrayLayer = 0,
-            .layerCount = 1
-        }
-    };
-
-    auto image_view = VkImageView {VK_NULL_HANDLE};
-    auto result = vkCreateImageView(params.device.handle, &create_info, nullptr, &image_view);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create image view: {}", string_VkResult(result)));
-    }
-
-    return image_view;
-}
-
-auto destroy_image_view(const VulkanDevice& device, VkImageView image_view) -> void {
-    if (image_view != VK_NULL_HANDLE) {
-        vkDestroyImageView(device.handle, image_view, nullptr);
-    }
-}
-
 }
 
 auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string> {
@@ -226,7 +188,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
 
         image.render_finished = semaphore.value();
 
-        auto image_view = create_image_view({
+        auto image_view = vk_create_image_view({
             .device = device,
             .image = image.handle,
             .format = swapchain.format,
@@ -248,7 +210,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void {
     for (const auto& image : swapchain.images) {
         vk_destroy_semaphore(device, image.render_finished);
-        destroy_image_view(device, image.view);
+        vk_destroy_image_view(device, image.view);
     }
 
     vkDestroySwapchainKHR(device.handle, swapchain.handle, nullptr);

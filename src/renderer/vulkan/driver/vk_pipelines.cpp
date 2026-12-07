@@ -132,7 +132,7 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expect
 
     auto multisample = VkPipelineMultisampleStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+        .rasterizationSamples = params.sample_count,
         .sampleShadingEnable = VK_FALSE
     };
 

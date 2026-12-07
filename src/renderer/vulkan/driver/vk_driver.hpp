@@ -98,6 +98,12 @@ struct VulkanBuffer {
     VmaAllocation allocation {VK_NULL_HANDLE};
 };
 
+struct VulkanImage {
+    VkImage handle {VK_NULL_HANDLE};
+    VkImageView view {VK_NULL_HANDLE};
+    VmaAllocation allocation {VK_NULL_HANDLE};
+};
+
 struct VulkanParamsCreateSwapchain {
     const VulkanDevice& device;
     const VulkanSurface& surface;
@@ -109,6 +115,25 @@ struct VulkanParamsCreateSwapchain {
 struct VulkanParamsCreatePipeline {
     const VulkanDevice& device;
     VkFormat color_format;
+    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+};
+
+struct VulkanParamsCreateImage {
+    const VulkanDevice& device;
+    VkExtent2D extent;
+    VkFormat format;
+    VkImageUsageFlags usage;
+    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+    VkImageAspectFlags aspect_flags {VK_IMAGE_ASPECT_COLOR_BIT};
+    VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+};
+
+struct VulkanParamsCreateImageView {
+    const VulkanDevice& device;
+    VkImage image;
+    VkFormat format;
+    VkImageAspectFlags aspect_flags {VK_IMAGE_ASPECT_COLOR_BIT};
+    uint32_t mip_levels {1};
 };
 
 struct VulkanParamsSubmitCommandBuffer {
@@ -170,6 +195,10 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expect
 
 auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<VulkanBuffer, std::string>;
 
+auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<VulkanImage, std::string>;
+
+auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> std::expected<VkImageView, std::string>;
+
 auto vk_copy_data_to_buffer(const VulkanParamsCopyDataToBuffer& params) -> std::expected<void, std::string>;
 
 auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
@@ -203,5 +232,9 @@ auto vk_destroy_surface(const VulkanInstance& instance, VulkanSurface& surface) 
 auto vk_destroy_instance(VulkanInstance& instance) -> void;
 
 auto vk_destroy_buffer(const VulkanDevice& device, VulkanBuffer& buffer) -> void;
+
+auto vk_destroy_image(const VulkanDevice& device, VulkanImage& image) -> void;
+
+auto vk_destroy_image_view(const VulkanDevice& device, VkImageView image_view) -> void;
 
 }
