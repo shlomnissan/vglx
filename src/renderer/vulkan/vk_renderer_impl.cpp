@@ -72,34 +72,25 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         return std::unexpected("Vulkan renderer is already initialized");
     }
 
+    const auto fail = [this](std::string message) -> std::expected<void, std::string> {
+        Destroy();
+        return std::unexpected(std::move(message));
+    };
+
     const auto extensions = window.GetRequiredVulkanExtensions();
-    if (!extensions.has_value()) {
-        return std::unexpected(extensions.error());
-    }
+    if (!extensions.has_value()) return fail(extensions.error());
 
     auto instance = vk_create_instance(extensions.value());
-    if (instance.has_value()) {
-        instance_ = std::move(instance.value());
-    } else {
-        return std::unexpected(instance.error());
-    }
+    if (!instance.has_value()) return fail(instance.error().message);
+    instance_ = std::move(instance.value());
 
     auto surface = window.CreateVulkanSurface(instance_.handle);
-    if (surface.has_value()) {
-        surface_ = vk_create_surface(surface.value());
-    } else {
-        vk_destroy_instance(instance_);
-        return std::unexpected(surface.error());
-    }
+    if (!surface.has_value()) return fail(surface.error());
+    surface_ = vk_create_surface(surface.value());
 
     auto device = vk_create_device(instance_, surface_);
-    if (device.has_value()) {
-        device_ = std::move(device.value());
-    } else {
-        vk_destroy_surface(instance_, surface_);
-        vk_destroy_instance(instance_);
-        return std::unexpected(device.error());
-    }
+    if (!device.has_value()) return fail(device.error().message);
+    device_ = std::move(device.value());
 
     auto swapchain = vk_create_swapchain({
         .device = device_,
@@ -111,33 +102,21 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         .vsync = window.GetVSync()
     });
 
-    if (swapchain.has_value() && swapchain.value()) {
-        swapchain_ = std::move(*swapchain.value());
-    } else {
-        vk_destroy_device(device_);
-        vk_destroy_surface(instance_, surface_);
-        vk_destroy_instance(instance_);
-        return std::unexpected(!swapchain.has_value()
-            ? swapchain.error()
-            : "Cannot initialize the Vulkan renderer with a zero-sized framebuffer"
-        );
+    if (!swapchain.has_value()) return fail(swapchain.error().message);
+    if (!swapchain.value()) {
+        return fail("Cannot initialize the Vulkan renderer with a zero-sized framebuffer");
     }
+    swapchain_ = std::move(*swapchain.value());
 
     for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
         auto frame = vk_create_frame(device_);
-        if (frame.has_value()) {
-            frames_[i] = std::move(frame.value());
-        } else {
-            for (auto j = std::size_t {0}; j < i; ++j) {
-                vk_destroy_frame(device_, frames_[j]);
-            }
-            vk_destroy_swapchain(device_, swapchain_);
-            vk_destroy_device(device_);
-            vk_destroy_surface(instance_, surface_);
-            vk_destroy_instance(instance_);
-            return std::unexpected(frame.error());
-        }
+        if (!frame.has_value()) return fail(frame.error().message);
+        frames_[i] = std::move(frame.value());
     }
+
+    auto pipeline = vk_create_pipeline({.device = device_, .color_format = swapchain_.format});
+    if (!pipeline.has_value()) return fail(pipeline.error().message);
+    test_pipeline_ = pipeline.value();
 
     window_ = &window;
 
@@ -148,9 +127,6 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     Logger::Log(LogLevel::Info, "Renderer: {}", info_.renderer);
     Logger::Log(LogLevel::Info, "Version: {}", info_.version);
     Logger::Log(LogLevel::Info, "GLSL Version: {}", info_.glsl_version);
-
-    // TEST PASS (skips error handling)
-    test_pipeline_ = vk_create_pipeline({.device = device_, .color_format = swapchain_.format}).value();
 
     return {};
 }
@@ -253,7 +229,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     };
 
     if (auto result = transfers_.Collect(); !result.has_value()) {
-        return fail(result.error());
+        return fail(result.error().message);
     }
 
     if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
@@ -279,7 +255,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
             .old_swapchain = swapchain_.handle
         });
 
-        if (!swapchain.has_value()) return fail(swapchain.error());
+        if (!swapchain.has_value()) return fail(swapchain.error().message);
         if (!swapchain.value()) {
             return {.status = RenderStatus::Recovering, .message = "Waiting for a nonzero surface extent to recreate the swapchain"};
         }
@@ -294,7 +270,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
     if (!next_image.has_value()) {
-        return fail(next_image.error());
+        return fail(next_image.error().message);
     }
 
     if (!next_image.value().has_value()) {
@@ -306,7 +282,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto command_result = vk_cmd_begin_recording(frame.command_buffer);
     if (!command_result.has_value()) {
-        return fail(command_result.error());
+        return fail(command_result.error().message);
     }
 
     vk_cmd_transition_image_layout({
@@ -385,7 +361,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     command_result = vk_cmd_end_recording(frame.command_buffer);
     if (!command_result.has_value()) {
-        return fail(command_result.error());
+        return fail(command_result.error().message);
     }
 
     result = vkResetFences(device_.handle, 1, &frame.in_flight);
@@ -403,14 +379,14 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     });
 
     if (!command_result.has_value()) {
-        return fail(command_result.error());
+        return fail(command_result.error().message);
     }
 
     rendered_objects_per_frame_ = drawn.value();
 
     auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
     if (!presentation_result.has_value()) {
-        return fail(presentation_result.error());
+        return fail(presentation_result.error().message);
     }
 
     current_frame_ = (current_frame_ + 1) % kMaxFramesInFlight;
@@ -442,7 +418,7 @@ auto Renderer::Impl::SetExposure(float exposure) -> void {}
 
 auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 
-Renderer::Impl::~Impl() {
+auto Renderer::Impl::Destroy() -> void {
     if (device_.handle != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_.handle);
 
@@ -464,6 +440,12 @@ Renderer::Impl::~Impl() {
     vk_destroy_device(device_);
     vk_destroy_surface(instance_, surface_);
     vk_destroy_instance(instance_);
+
+    window_ = nullptr;
+}
+
+Renderer::Impl::~Impl() {
+    Destroy();
 }
 
 }

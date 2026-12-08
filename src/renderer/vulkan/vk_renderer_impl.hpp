@@ -99,6 +99,8 @@ private:
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::expected<std::size_t, std::string>;
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<bool, std::string>;
+
+    auto Destroy() -> void;
 };
 
 }

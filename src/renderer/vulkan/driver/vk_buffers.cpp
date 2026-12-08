@@ -7,13 +7,9 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
-#include <format>
-
-#include <vulkan/vk_enum_string_helper.h>
-
 namespace vglx {
 
-auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<VulkanBuffer, std::string> {
+auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> VulkanResult<VulkanBuffer> {
     auto create_info = VkBufferCreateInfo {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = params.size,
@@ -33,7 +29,7 @@ auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<V
     );
 
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to allocate buffer data: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to allocate buffer data");
     }
 
     return buffer;

@@ -10,10 +10,6 @@
 #include "renderer/shared/shader_compiler.hpp"
 
 #include <array>
-#include <format>
-
-#include <vulkan/vk_enum_string_helper.h>
-
 #include "renderer/vulkan/shaders/headers/triangle_vert.h"
 #include "renderer/vulkan/shaders/headers/triangle_frag.h"
 
@@ -21,10 +17,10 @@ namespace vglx {
 
 namespace {
 
-auto create_shader_module(const VulkanDevice& device, std::string_view source, ShaderStage stage) -> std::expected<VkShaderModule, std::string> {
+auto create_shader_module(const VulkanDevice& device, std::string_view source, ShaderStage stage) -> VulkanResult<VkShaderModule> {
     auto byte_code = compile_glsl_to_spirv(source, stage);
     if (!byte_code.has_value()) {
-        return std::unexpected(byte_code.error());
+        return vk_error(byte_code.error());
     }
 
     auto create_info = VkShaderModuleCreateInfo {
@@ -36,7 +32,7 @@ auto create_shader_module(const VulkanDevice& device, std::string_view source, S
     auto shader_module = VkShaderModule {VK_NULL_HANDLE};
     auto result = vkCreateShaderModule(device.handle, &create_info, nullptr, &shader_module);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create shader module: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create shader module");
     }
 
     return shader_module;
@@ -44,7 +40,7 @@ auto create_shader_module(const VulkanDevice& device, std::string_view source, S
 
 }
 
-auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expected<VulkanPipeline, std::string> {
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VulkanPipeline> {
     auto vertex_shader = create_shader_module(params.device, _SHADER_triangle_vert, ShaderStage::Vertex);
     if (!vertex_shader.has_value()) {
         return std::unexpected(vertex_shader.error());
@@ -181,7 +177,7 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expect
     if (result != VK_SUCCESS) {
         vkDestroyShaderModule(params.device.handle, vertex_shader.value(), nullptr);
         vkDestroyShaderModule(params.device.handle, fragment_shader.value(), nullptr);
-        return std::unexpected(std::format("Failed to create pipeline layout: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create pipeline layout");
     }
 
     auto pipeline_create_info = VkGraphicsPipelineCreateInfo {
@@ -210,7 +206,7 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expect
 
     if (result != VK_SUCCESS) {
         vk_destroy_pipeline(params.device, pipeline);
-        return std::unexpected(std::format("Failed to create pipeline: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create pipeline");
     }
 
     return pipeline;

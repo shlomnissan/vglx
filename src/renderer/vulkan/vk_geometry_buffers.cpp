@@ -7,10 +7,7 @@
 
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 
-#include <format>
 #include <span>
-
-#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
@@ -48,7 +45,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         if (it->second.ticket.has_value()) {
             const auto result = transfers.Check(it->second.ticket.value());
             if (result.status == TransferStatus::DeviceLost) {
-                return std::unexpected(std::format("Failed to complete buffer transfer: {}", string_VkResult(result.error.value())));
+                return std::unexpected(result.error->message);
             }
 
             if (result.status == TransferStatus::Pending) {
@@ -74,7 +71,11 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         });
 
         if (!buffer.has_value()) {
-            return std::unexpected(buffer.error());
+            if (buffer.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || buffer.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+                return nullptr;
+            }
+
+            return std::unexpected(buffer.error().message);
         }
 
         shared_buffer = std::shared_ptr<VulkanBuffer> {
@@ -92,7 +93,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
     });
 
     if (result.status == TransferStatus::DeviceLost) {
-        return std::unexpected(std::format("Failed to transfer buffer data: {}", string_VkResult(result.error.value())));
+        return std::unexpected(result.error->message);
     }
 
     if (result.status == TransferStatus::Rejected) return nullptr;

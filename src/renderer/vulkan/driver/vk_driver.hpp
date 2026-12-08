@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "vk_mem_alloc.h"
@@ -21,6 +22,14 @@
 namespace vglx {
 
 constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
+
+struct VulkanError {
+    std::optional<VkResult> result {std::nullopt};
+    std::string message;
+};
+
+template<typename T>
+using VulkanResult = std::expected<T, VulkanError>;
 
 struct VulkanInstance {
     VkInstance handle {VK_NULL_HANDLE};
@@ -170,41 +179,47 @@ struct VulkanParamsTransitionImageLayout {
 
 enum class VulkanPresentationResult { Presented, Suboptimal, OutOfDate };
 
-auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string>;
+auto vk_error(VkResult result, std::string_view message) -> std::unexpected<VulkanError>;
+
+auto vk_error(std::string message) -> std::unexpected<VulkanError>;
+
+auto vk_create_instance(std::span<const char* const> extensions) -> VulkanResult<VulkanInstance>;
 
 auto vk_create_surface(VkSurfaceKHR handle) -> VulkanSurface;
 
-auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> std::expected<VulkanSurfaceProperties, std::string>;
+auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> VulkanResult<VulkanSurfaceProperties>;
 
-auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string>;
+auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> VulkanResult<VulkanDevice>;
 
-auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string>;
+auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanResult<std::optional<VulkanSwapchain>>;
 
-auto vk_create_semaphore(const VulkanDevice& device) -> std::expected<VkSemaphore, std::string>;
+auto vk_create_semaphore(const VulkanDevice& device) -> VulkanResult<VkSemaphore>;
 
-auto vk_create_frame(const VulkanDevice& device) -> std::expected<VulkanFrame, std::string>;
+auto vk_create_fence(const VulkanDevice& device, VkFenceCreateFlags flags = {}) -> VulkanResult<VkFence>;
 
-auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> std::expected<VulkanPipeline, std::string>;
+auto vk_create_frame(const VulkanDevice& device) -> VulkanResult<VulkanFrame>;
 
-auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<VulkanBuffer, std::string>;
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VulkanPipeline>;
 
-auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<VulkanImage, std::string>;
+auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> VulkanResult<VulkanBuffer>;
 
-auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> std::expected<VkImageView, std::string>;
+auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<VulkanImage>;
 
-auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
+auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanResult<VkImageView>;
 
-auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> std::expected<VulkanPresentationResult, std::string>;
+auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> VulkanResult<std::optional<uint32_t>>;
 
-auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> std::expected<VkCommandBuffer, std::string>;
+auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> VulkanResult<VulkanPresentationResult>;
+
+auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> VulkanResult<VkCommandBuffer>;
 
 auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCommandBuffer command_buffer) -> void;
 
-auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> std::expected<void, std::string>;
+auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> VulkanResult<void>;
 
-auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> std::expected<void, std::string>;
+auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
-auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string>;
+auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
 
 auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 
@@ -213,6 +228,8 @@ auto vk_destroy_pipeline(const VulkanDevice& device, VulkanPipeline& pipeline) -
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
 
 auto vk_destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void;
+
+auto vk_destroy_fence(const VulkanDevice& device, VkFence fence) -> void;
 
 auto vk_destroy_swapchain(const VulkanDevice& device, VulkanSwapchain& swapchain) -> void;
 

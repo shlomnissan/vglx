@@ -12,8 +12,6 @@
 #include <string_view>
 #include <ranges>
 
-#include <vulkan/vk_enum_string_helper.h>
-
 #include "utilities/logger.hpp"
 
 namespace vglx {
@@ -26,24 +24,24 @@ constexpr auto kDebugEnabled = false;
 constexpr auto kDebugEnabled = true;
 #endif
 
-auto get_instance_extensions() -> std::expected<std::vector<VkExtensionProperties>, std::string> {
+auto get_instance_extensions() -> VulkanResult<std::vector<VkExtensionProperties>> {
     auto count = uint32_t {0};
     auto result = vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count extensions: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to count extensions");
     }
 
     auto extensions = std::vector<VkExtensionProperties>(count);
     result = vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data());
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to enumerate extensions: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to enumerate extensions");
     }
 
     extensions.resize(count);
     return extensions;
 }
 
-auto has_instance_extension(std::string_view name) -> std::expected<bool, std::string> {
+auto has_instance_extension(std::string_view name) -> VulkanResult<bool> {
     auto extensions = get_instance_extensions();
     if (!extensions.has_value()) {
         return std::unexpected(extensions.error());
@@ -51,24 +49,24 @@ auto has_instance_extension(std::string_view name) -> std::expected<bool, std::s
     return std::ranges::contains(extensions.value(), name, &VkExtensionProperties::extensionName);
 }
 
-auto get_instance_layers() -> std::expected<std::vector<VkLayerProperties>, std::string> {
+auto get_instance_layers() -> VulkanResult<std::vector<VkLayerProperties>> {
     auto count = uint32_t {0};
     auto result = vkEnumerateInstanceLayerProperties(&count, nullptr);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count layers: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to count layers");
     }
 
     auto layers = std::vector<VkLayerProperties>(count);
     result = vkEnumerateInstanceLayerProperties(&count, layers.data());
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to enumerate layers: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to enumerate layers");
     }
 
     layers.resize(count);
     return layers;
 }
 
-auto has_instance_layer(std::string_view name) -> std::expected<bool, std::string> {
+auto has_instance_layer(std::string_view name) -> VulkanResult<bool> {
     auto layers = get_instance_layers();
     if (!layers.has_value()) {
         return std::unexpected(layers.error());
@@ -91,17 +89,15 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
 
 }
 
-auto vk_create_instance(std::span<const char* const> extensions) -> std::expected<VulkanInstance, std::string> {
+auto vk_create_instance(std::span<const char* const> extensions) -> VulkanResult<VulkanInstance> {
     auto version = volkGetInstanceVersion();
     if (version < kVulkanTargetVersion) {
-        return std::unexpected(
-            std::format(
-                "Vulkan minimum required version {}.{}.{} not supported",
-                VK_API_VERSION_MAJOR(kVulkanTargetVersion),
-                VK_API_VERSION_MINOR(kVulkanTargetVersion),
-                VK_API_VERSION_PATCH(kVulkanTargetVersion)
-            )
-        );
+        return vk_error(std::format(
+            "Vulkan minimum required version {}.{}.{} not supported",
+            VK_API_VERSION_MAJOR(kVulkanTargetVersion),
+            VK_API_VERSION_MINOR(kVulkanTargetVersion),
+            VK_API_VERSION_PATCH(kVulkanTargetVersion)
+        ));
     }
 
     auto flags = VkInstanceCreateFlags {0};
@@ -167,7 +163,7 @@ auto vk_create_instance(std::span<const char* const> extensions) -> std::expecte
     auto instance = VulkanInstance {};
     auto result = vkCreateInstance(&create_info, nullptr, &instance.handle);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create Vulkan instance: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create Vulkan instance");
     }
 
     volk::volkLoadInstance(instance.handle);
@@ -176,7 +172,7 @@ auto vk_create_instance(std::span<const char* const> extensions) -> std::expecte
         result = volk::vkCreateDebugUtilsMessengerEXT(instance.handle, &debug_info, nullptr, &instance.debug_messenger);
         if (result != VK_SUCCESS) {
             volk::vkDestroyInstance(instance.handle, nullptr);
-            return std::unexpected(std::format("Failed to create Vulkan debug utilities: {}", string_VkResult(result)));
+            return vk_error(result, "Failed to create Vulkan debug utilities");
         }
     }
 

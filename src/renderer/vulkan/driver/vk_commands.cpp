@@ -7,13 +7,9 @@
 
 #include "vk_driver.hpp"
 
-#include <format>
-
-#include <vulkan/vk_enum_string_helper.h>
-
 namespace vglx {
 
-auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> std::expected<VkCommandBuffer, std::string> {
+auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> VulkanResult<VkCommandBuffer> {
     auto allocate_info = VkCommandBufferAllocateInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = pool,
@@ -24,7 +20,7 @@ auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) 
     auto command_buffer = VkCommandBuffer {VK_NULL_HANDLE};
     auto result = vkAllocateCommandBuffers(device.handle, &allocate_info, &command_buffer);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to allocate command buffer: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to allocate command buffer");
     }
 
     return command_buffer;
@@ -36,7 +32,7 @@ auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCo
     }
 }
 
-auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> std::expected<void, std::string> {
+auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> VulkanResult<void> {
     const auto wait_info = VkSemaphoreSubmitInfo {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
         .semaphore = params.wait_semaphore,
@@ -66,29 +62,29 @@ auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> 
 
     const auto result = vkQueueSubmit2(params.queue, 1, &submit_info, params.fence);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to submit command buffer: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to submit command buffer");
     }
 
     return {};
 }
 
-auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags) -> std::expected<void, std::string> {
+auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags) -> VulkanResult<void> {
     auto begin_info = VkCommandBufferBeginInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = flags
     };
     auto result = vkBeginCommandBuffer(command_buffer, &begin_info);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to begin recording command: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to begin recording command");
     }
 
     return {};
 }
 
-auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> std::expected<void, std::string> {
+auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> {
     auto result = vkEndCommandBuffer(command_buffer);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to end recording commands: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to end recording commands");
     }
 
     return {};

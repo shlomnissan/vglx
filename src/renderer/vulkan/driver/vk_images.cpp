@@ -1,12 +1,8 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
-#include <format>
-
-#include <vulkan/vk_enum_string_helper.h>
-
 namespace vglx {
 
-auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<VulkanImage, std::string> {
+auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<VulkanImage> {
     auto create_info = VkImageCreateInfo {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
@@ -33,7 +29,7 @@ auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<Vul
     );
 
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to allocate image data: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to allocate image data");
     }
 
     auto image_view = vk_create_image_view({
@@ -53,7 +49,7 @@ auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<Vul
     return image;
 }
 
-auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> std::expected<VkImageView, std::string> {
+auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanResult<VkImageView> {
     auto create_info = VkImageViewCreateInfo {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = params.image,
@@ -71,7 +67,7 @@ auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> std::exp
     auto image_view = VkImageView {VK_NULL_HANDLE};
     auto result = vkCreateImageView(params.device.handle, &create_info, nullptr, &image_view);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create image view: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create image view");
     }
 
     return image_view;

@@ -8,12 +8,9 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
-#include <format>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
-
-#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
@@ -30,24 +27,24 @@ struct VulkanPhysicalDevice {
     bool is_shared_graphics_present_queue {false};
 };
 
-auto get_device_extensions(VkPhysicalDevice device) -> std::expected<std::vector<VkExtensionProperties>, std::string> {
+auto get_device_extensions(VkPhysicalDevice device) -> VulkanResult<std::vector<VkExtensionProperties>> {
     auto count = uint32_t {0};
     auto result = vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count device extensions: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to count device extensions");
     }
 
     auto extensions = std::vector<VkExtensionProperties>(count);
     result = vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to enumerate device extensions: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to enumerate device extensions");
     }
 
     extensions.resize(count);
     return extensions;
 }
 
-auto has_device_extension(VkPhysicalDevice device, std::string_view name) -> std::expected<bool, std::string> {
+auto has_device_extension(VkPhysicalDevice device, std::string_view name) -> VulkanResult<bool> {
     auto extensions = get_device_extensions(device);
     if (!extensions.has_value()) {
         return std::unexpected(extensions.error());
@@ -55,17 +52,17 @@ auto has_device_extension(VkPhysicalDevice device, std::string_view name) -> std
     return std::ranges::contains(extensions.value(), name, &VkExtensionProperties::extensionName);
 }
 
-auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::expected<std::vector<VulkanPhysicalDevice>, std::string> {
+auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> VulkanResult<std::vector<VulkanPhysicalDevice>> {
     uint32_t count = 0;
     auto result = vkEnumeratePhysicalDevices(instance, &count, nullptr);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to count Vulkan devices: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to count Vulkan devices");
     }
 
     auto devices = std::vector<VkPhysicalDevice>(count);
     result = vkEnumeratePhysicalDevices(instance, &count, devices.data());
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to enumerate Vulkan devices: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to enumerate Vulkan devices");
     }
 
     devices.resize(count);
@@ -103,7 +100,7 @@ auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> std::exp
             auto supports_present = VkBool32 {false};
             result = vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &supports_present);
             if (result != VK_SUCCESS) {
-                return std::unexpected(std::format("Failed to query surface support: {}", string_VkResult(result)));
+                return vk_error(result, "Failed to query surface support");
             }
 
             if (supports_graphics && supports_present) {
@@ -172,7 +169,7 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
     return curr_match;
 }
 
-auto create_command_pool(VkDevice device, uint32_t queue_family_index, VkCommandPoolCreateFlags flags) -> std::expected<VkCommandPool, std::string> {
+auto create_command_pool(VkDevice device, uint32_t queue_family_index, VkCommandPoolCreateFlags flags) -> VulkanResult<VkCommandPool> {
     auto create_info = VkCommandPoolCreateInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .flags = flags,
@@ -182,7 +179,7 @@ auto create_command_pool(VkDevice device, uint32_t queue_family_index, VkCommand
     auto command_pool = VkCommandPool {};
     auto result = vkCreateCommandPool(device, &create_info, nullptr, &command_pool);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create command pool: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create command pool");
     }
 
     return command_pool;
@@ -190,7 +187,7 @@ auto create_command_pool(VkDevice device, uint32_t queue_family_index, VkCommand
 
 }
 
-auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> std::expected<VulkanDevice, std::string> {
+auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> VulkanResult<VulkanDevice> {
     auto physical_devices = get_physical_devices(instance.handle, surface.handle);
     if (!physical_devices.has_value()) {
         return std::unexpected(physical_devices.error());
@@ -198,7 +195,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
 
     auto selection = select_physical_device(physical_devices.value());
     if (!selection.has_value()) {
-        return std::unexpected("Failed to find a suitable Vulkan-compatible device");
+        return vk_error("Failed to find a suitable Vulkan-compatible device");
     }
 
     auto& physical_device = selection.value();
@@ -271,7 +268,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
 
     auto result = vkCreateDevice(physical_device.handle, &create_info, nullptr, &device.handle);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create Vulkan device: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create Vulkan device");
     }
 
     volk::volkLoadDevice(device.handle);
@@ -287,9 +284,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
     result = vmaImportVulkanFunctionsFromVolk(&allocator, &functions);
     if (result != VK_SUCCESS) {
         vkDestroyDevice(device.handle, nullptr);
-        return std::unexpected(std::format(
-            "Failed to import Vulkan functions: {}", string_VkResult(result)
-        ));
+        return vk_error(result, "Failed to import Vulkan functions");
     }
 
     allocator.pVulkanFunctions = &functions;
@@ -297,7 +292,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
     result = vmaCreateAllocator(&allocator, &device.allocator);
     if (result != VK_SUCCESS) {
         vkDestroyDevice(device.handle, nullptr);
-        return std::unexpected(std::format("Failed to create Vulkan memory allocator: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create Vulkan memory allocator");
     }
 
     vkGetDeviceQueue(device.handle, device.graphics.family_index, 0, &device.graphics.handle);

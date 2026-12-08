@@ -10,92 +10,62 @@
 #include <algorithm>
 #include <cassert>
 #include <exception>
-#include <format>
 #include <limits>
 #include <utility>
-
-#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
 namespace {
 
-auto create_staging_buffer(const VulkanDevice& device, VkDeviceSize size) -> std::expected<VulkanBuffer, VkResult> {
-    const auto create_info = VkBufferCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = size,
-        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE
-    };
-
-    const auto allocation_info = VmaAllocationCreateInfo {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO
-    };
-
-    auto buffer = VulkanBuffer {.size = size};
-
-    const auto result = vmaCreateBuffer(device.allocator, &create_info, &allocation_info, &buffer.handle, &buffer.allocation, nullptr);
-    if (result != VK_SUCCESS) {
-        return std::unexpected(result);
-    }
-
-    return buffer;
-}
-
 auto destroy_worker(const VulkanDevice& device, TransferWorker& worker) -> void {
     vk_free_command_buffer(device, device.transfer_command_pool, worker.command_buffer);
     vk_destroy_buffer(device, worker.staging_buffer);
 
-    vkDestroyFence(device.handle, worker.fence, nullptr);
+    vk_destroy_fence(device, worker.fence);
 
     worker.destination.reset();
 }
 
-auto create_worker(const VulkanDevice& device, uint32_t id, VkDeviceSize size) -> std::expected<TransferWorker, VkResult> {
-    auto staging_buffer = create_staging_buffer(device, size);
+auto create_worker(const VulkanDevice& device, uint32_t id, VkDeviceSize size) -> VulkanResult<TransferWorker> {
+    auto staging_buffer = vk_create_buffer({
+        .device = device,
+        .size = size,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        .allocation = {
+            .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+            .usage = VMA_MEMORY_USAGE_AUTO
+        }
+    });
+
     if (!staging_buffer.has_value()) {
         return std::unexpected(staging_buffer.error());
     }
 
-    const auto command_buffer_info = VkCommandBufferAllocateInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = device.transfer_command_pool,
-        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1
-    };
-
-    auto command_buffer = VkCommandBuffer {VK_NULL_HANDLE};
-    auto result = vkAllocateCommandBuffers(device.handle, &command_buffer_info, &command_buffer);
-    if (result != VK_SUCCESS) {
+    auto command_buffer = vk_allocate_command_buffer(device, device.transfer_command_pool);
+    if (!command_buffer.has_value()) {
         vk_destroy_buffer(device, staging_buffer.value());
-        return std::unexpected(result);
+        return std::unexpected(command_buffer.error());
     }
 
-    const auto fence_info = VkFenceCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO
-    };
-
-    auto fence = VkFence {VK_NULL_HANDLE};
-    result = vkCreateFence(device.handle, &fence_info, nullptr, &fence);
-    if (result != VK_SUCCESS) {
-        vk_free_command_buffer(device, device.transfer_command_pool, command_buffer);
+    auto fence = vk_create_fence(device);
+    if (!fence.has_value()) {
+        vk_free_command_buffer(device, device.transfer_command_pool, command_buffer.value());
         vk_destroy_buffer(device, staging_buffer.value());
-        return std::unexpected(result);
+        return std::unexpected(fence.error());
     }
 
     return TransferWorker {
         .staging_buffer = staging_buffer.value(),
-        .command_buffer = command_buffer,
-        .fence = fence,
+        .command_buffer = command_buffer.value(),
+        .fence = fence.value(),
         .id = id
     };
 }
 
-auto reject_transfer(VkResult result) -> TransferResult {
+auto reject_transfer(VulkanError error) -> TransferResult {
     return {
-        .status = result == VK_ERROR_DEVICE_LOST ? TransferStatus::DeviceLost : TransferStatus::Rejected,
-        .error = result
+        .status = error.result == VK_ERROR_DEVICE_LOST ? TransferStatus::DeviceLost : TransferStatus::Rejected,
+        .error = std::move(error)
     };
 }
 
@@ -124,34 +94,29 @@ auto VKTransfers::Transfer(const TransferParameters& params) -> TransferResult {
 
     auto& worker = workers[id.value()];
 
-    const auto reject = [&](VkResult result) -> TransferResult {
+    const auto reject = [&](VulkanError error) -> TransferResult {
         ReleaseWorker(worker);
-        return reject_transfer(result);
+        return reject_transfer(std::move(error));
     };
 
     auto result = vmaCopyMemoryToAllocation(device.allocator, params.data.data(), worker.staging_buffer.allocation, 0, size);
     if (result != VK_SUCCESS) {
-        return reject(result);
+        return reject(vk_error(result, "Failed to copy data to staging buffer").error());
     }
 
     result = vkResetCommandBuffer(worker.command_buffer, 0);
     if (result != VK_SUCCESS) {
-        return reject(result);
+        return reject(vk_error(result, "Failed to reset transfer command buffer").error());
     }
 
     result = vkResetFences(device.handle, 1, &worker.fence);
     if (result != VK_SUCCESS) {
-        return reject(result);
+        return reject(vk_error(result, "Failed to reset transfer fence").error());
     }
 
-    const auto begin_info = VkCommandBufferBeginInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT
-    };
-
-    result = vkBeginCommandBuffer(worker.command_buffer, &begin_info);
-    if (result != VK_SUCCESS) {
-        return reject(result);
+    auto command_result = vk_cmd_begin_recording(worker.command_buffer, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+    if (!command_result.has_value()) {
+        return reject(command_result.error());
     }
 
     const auto before_copy_barrier = VkBufferMemoryBarrier2 {
@@ -199,36 +164,37 @@ auto VKTransfers::Transfer(const TransferParameters& params) -> TransferResult {
 
     vkCmdPipelineBarrier2(worker.command_buffer, &after_dependency);
 
-    result = vkEndCommandBuffer(worker.command_buffer);
-    if (result != VK_SUCCESS) {
-        return reject(result);
+    command_result = vk_cmd_end_recording(worker.command_buffer);
+    if (!command_result.has_value()) {
+        return reject(command_result.error());
     }
-
-    const auto command_buffer_submit_info = VkCommandBufferSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-        .commandBuffer = worker.command_buffer
-    };
-
-    const auto submit_info = VkSubmitInfo2 {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .commandBufferInfoCount = 1,
-        .pCommandBufferInfos = &command_buffer_submit_info
-    };
 
     worker.destination = params.destination;
     worker.pending = true;
 
-    result = vkQueueSubmit2(device.graphics.handle, 1, &submit_info, worker.fence);
-    if (result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
-        return reject(result);
-    }
+    command_result = vk_submit_command_buffer({
+        .queue = device.graphics.handle,
+        .command_buffer = worker.command_buffer,
+        .fence = worker.fence
+    });
 
-    if (result == VK_ERROR_DEVICE_LOST) return reject_transfer(result);
+    if (!command_result.has_value()) {
+        const auto& error = command_result.error();
+        if (error.result == VK_ERROR_OUT_OF_HOST_MEMORY || error.result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            return reject(error);
+        }
+
+        if (error.result == VK_ERROR_DEVICE_LOST) return reject_transfer(error);
+    }
 
     ++worker.generation;
 
-    if (result != VK_SUCCESS) {
-        return FinishTransfer(worker, result);
+    if (!command_result.has_value()) {
+        return {
+            .status = TransferStatus::Pending,
+            .ticket = TransferTicket {worker.id, worker.generation},
+            .error = command_result.error()
+        };
     }
 
     result = vkWaitForFences(device.handle, 1, &worker.fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
@@ -247,13 +213,13 @@ auto VKTransfers::Check(const TransferTicket& ticket) -> TransferResult {
     return FinishTransfer(worker, result);
 }
 
-auto VKTransfers::Collect() -> std::expected<void, std::string> {
+auto VKTransfers::Collect() -> VulkanResult<void> {
     for (auto& worker : workers) {
         if (!worker.pending) continue;
 
         const auto result = Check({worker.id, worker.generation});
         if (result.status == TransferStatus::DeviceLost) {
-            return std::unexpected(std::format("Failed to collect transfers: {}", string_VkResult(result.error.value())));
+            return std::unexpected(result.error.value());
         }
     }
 
@@ -292,14 +258,19 @@ auto VKTransfers::FinishTransfer(TransferWorker& worker, VkResult result) -> Tra
         return {.status = TransferStatus::Completed};
     }
 
+    auto error = std::optional<VulkanError> {std::nullopt};
+    if (result < VK_SUCCESS) {
+        error = vk_error(result, "Failed to complete buffer transfer").error();
+    }
+
     if (result == VK_ERROR_DEVICE_LOST) {
-        return reject_transfer(result);
+        return reject_transfer(std::move(error.value()));
     }
 
     return {
         .status = TransferStatus::Pending,
         .ticket = TransferTicket {worker.id, worker.generation},
-        .error = result < VK_SUCCESS ? std::optional<VkResult> {result} : std::nullopt
+        .error = std::move(error)
     };
 }
 

@@ -9,11 +9,8 @@
 
 #include <algorithm>
 #include <array>
-#include <format>
 #include <limits>
 #include <utility>
-
-#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
@@ -27,7 +24,7 @@ constexpr auto kPreferredCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 
 }
 
-auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expected<std::optional<VulkanSwapchain>, std::string> {
+auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanResult<std::optional<VulkanSwapchain>> {
     if (params.extent.width == 0 || params.extent.height == 0) {
         return std::nullopt;
     }
@@ -35,7 +32,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
     if (params.old_swapchain != VK_NULL_HANDLE) {
         auto result = vkDeviceWaitIdle(params.device.handle);
         if (result != VK_SUCCESS) {
-            return std::unexpected(std::format("Failed to wait on device during swapchain recreation: {}", string_VkResult(result)));
+            return vk_error(result, "Failed to wait on device during swapchain recreation");
         }
     }
 
@@ -49,7 +46,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
     }
 
     if (properties.formats.empty() || properties.present_modes.empty()) {
-        return std::unexpected("No surface formats or present modes available for swapchain creation");
+        return vk_error("No surface formats or present modes available for swapchain creation");
     }
 
     auto selected_format = properties.formats.front();
@@ -112,7 +109,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
     }
 
     if (!selected_composite_alpha.has_value()) {
-        return std::unexpected("No supported composite alpha mode for swapchain creation");
+        return vk_error("No supported composite alpha mode for swapchain creation");
     }
 
     auto create_info = VkSwapchainCreateInfoKHR {
@@ -150,14 +147,14 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
 
     auto result = vkCreateSwapchainKHR(device.handle, &create_info, nullptr, &swapchain.handle);
     if (result != VK_SUCCESS) {
-        return std::unexpected(std::format("Failed to create swapchain: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to create swapchain");
     }
 
     auto image_count = uint32_t {0};
     result = vkGetSwapchainImagesKHR(device.handle, swapchain.handle, &image_count, nullptr);
     if (result != VK_SUCCESS) {
         vk_destroy_swapchain(device, swapchain);
-        return std::unexpected(std::format("Failed to count swapchain images: {}", string_VkResult(result)));
+        return vk_error(result, "Failed to count swapchain images");
     }
 
     auto images = std::vector<VkImage>(image_count);
@@ -165,13 +162,13 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> std::expe
         result = vkGetSwapchainImagesKHR(device.handle, swapchain.handle, &image_count, images.data());
         if (result != VK_SUCCESS) {
             vk_destroy_swapchain(device, swapchain);
-            return std::unexpected(std::format("Failed to retrieve swapchain images: {}", string_VkResult(result)));
+            return vk_error(result, "Failed to retrieve swapchain images");
         }
     }
 
     if (image_count == 0) {
         vk_destroy_swapchain(device, swapchain);
-        return std::unexpected("Vulkan swapchain contains no images");
+        return vk_error("Vulkan swapchain contains no images");
     }
 
     swapchain.images.resize(image_count);

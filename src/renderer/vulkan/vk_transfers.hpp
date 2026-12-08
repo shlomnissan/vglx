@@ -10,11 +10,9 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <cstddef>
-#include <expected>
 #include <memory>
 #include <optional>
 #include <span>
-#include <string>
 #include <vector>
 
 namespace vglx {
@@ -44,7 +42,7 @@ struct TransferTicket {
 struct TransferResult {
     TransferStatus status;
     std::optional<TransferTicket> ticket {std::nullopt};
-    std::optional<VkResult> error {std::nullopt};
+    std::optional<VulkanError> error {std::nullopt};
 };
 
 struct TransferParameters {
@@ -72,7 +70,7 @@ struct VKTransfers {
 
     auto Check(const TransferTicket& ticket) -> TransferResult;
 
-    auto Collect() -> std::expected<void, std::string>;
+    auto Collect() -> VulkanResult<void>;
 
     auto GetSuitableWorker(VkDeviceSize size) -> std::optional<uint32_t>;
 
