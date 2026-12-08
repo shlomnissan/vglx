@@ -18,8 +18,6 @@ namespace {
 
 constexpr auto kPreferredFormat = VK_FORMAT_B8G8R8A8_SRGB;
 constexpr auto kPreferredColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-constexpr auto kPreferredPresentModeVSyncOff = VK_PRESENT_MODE_IMMEDIATE_KHR;
-constexpr auto kPreferredPresentModeVSyncOn = VK_PRESENT_MODE_MAILBOX_KHR;
 constexpr auto kPreferredCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 
 }
@@ -58,15 +56,12 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanRes
     }
 
     auto selected_present_mode = VK_PRESENT_MODE_FIFO_KHR;
-    for (const auto& present_mode : properties.present_modes) {
-        if (params.vsync && present_mode ==
-            kPreferredPresentModeVSyncOn) {
-            selected_present_mode = present_mode;
-            break;
-        }
-        if (!params.vsync && present_mode == kPreferredPresentModeVSyncOff) {
-            selected_present_mode = present_mode;
-            break;
+    if (!params.vsync) {
+        for (const auto present_mode : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR}) {
+            if (std::ranges::contains(properties.present_modes, present_mode)) {
+                selected_present_mode = present_mode;
+                break;
+            }
         }
     }
 
