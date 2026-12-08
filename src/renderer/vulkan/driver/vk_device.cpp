@@ -311,7 +311,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
     }
     device.graphics_command_pool = graphics_command_pool.value();
 
-    auto transfer_command_pool = create_command_pool(device.handle, device.graphics.family_index, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT);
+    auto transfer_command_pool = create_command_pool(device.handle, device.graphics.family_index, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
     if (!transfer_command_pool.has_value()) {
         vk_destroy_device(device);
         return std::unexpected(transfer_command_pool.error());

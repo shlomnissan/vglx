@@ -98,6 +98,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_renderer_impl.hpp"
     "renderer/vulkan/vk_geometry_buffers.cpp"
     "renderer/vulkan/vk_geometry_buffers.hpp"
+    "renderer/vulkan/vk_transfers.cpp"
+    "renderer/vulkan/vk_transfers.hpp"
     "renderer/vulkan/vk_vma.cpp"
     "renderer/vulkan/vk_volk.cpp"
 )
