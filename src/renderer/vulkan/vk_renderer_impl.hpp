@@ -77,6 +77,7 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
+    VkExtent2D swapchain_requested_extent_ {};
     VKTransfers transfers_ {device_};
     VKGeometryBuffers geometry_buffers_ {device_, transfers_};
     VulkanPipeline test_pipeline_;

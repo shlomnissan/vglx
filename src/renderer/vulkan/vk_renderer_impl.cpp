@@ -92,13 +92,15 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     if (!device.has_value()) return fail(device.error().message);
     device_ = std::move(device.value());
 
+    const auto framebuffer_extent = VkExtent2D {
+        static_cast<uint32_t>(window.framebuffer_width),
+        static_cast<uint32_t>(window.framebuffer_height)
+    };
+
     auto swapchain = vk_create_swapchain({
         .device = device_,
         .surface = surface_,
-        .extent = {
-            static_cast<uint32_t>(window.framebuffer_width),
-            static_cast<uint32_t>(window.framebuffer_height)
-        },
+        .extent = framebuffer_extent,
         .vsync = window.GetVSync()
     });
 
@@ -107,6 +109,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         return fail("Cannot initialize the Vulkan renderer with a zero-sized framebuffer");
     }
     swapchain_ = std::move(*swapchain.value());
+    swapchain_requested_extent_ = framebuffer_extent;
 
     for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
         auto frame = vk_create_frame(device_);
@@ -232,8 +235,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(result.error().message);
     }
 
-    if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
+    const auto framebuffer_extent = VkExtent2D {
+        static_cast<uint32_t>(window_->framebuffer_width),
+        static_cast<uint32_t>(window_->framebuffer_height)
+    };
+
+    if (framebuffer_extent.width == 0 || framebuffer_extent.height == 0) {
         return {.status = RenderStatus::Skipped, .message = "Framebuffer has zero extent"};
+    }
+
+    if (framebuffer_extent.width != swapchain_requested_extent_.width ||
+        framebuffer_extent.height != swapchain_requested_extent_.height) {
+        recreate_swapchain_ = true;
     }
 
     const auto& frame = frames_[current_frame_];
@@ -247,10 +260,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         auto swapchain = vk_create_swapchain({
             .device = device_,
             .surface = surface_,
-            .extent = {
-                static_cast<uint32_t>(window_->framebuffer_width),
-                static_cast<uint32_t>(window_->framebuffer_height)
-            },
+            .extent = framebuffer_extent,
             .vsync = window_->GetVSync(),
             .old_swapchain = swapchain_.handle
         });
@@ -262,6 +272,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
         vk_destroy_swapchain(device_, swapchain_);
         swapchain_ = std::move(*swapchain.value());
+        swapchain_requested_extent_ = framebuffer_extent;
 
         recreate_swapchain_ = false;
 
@@ -441,6 +452,7 @@ auto Renderer::Impl::Destroy() -> void {
     vk_destroy_surface(instance_, surface_);
     vk_destroy_instance(instance_);
 
+    swapchain_requested_extent_ = {};
     window_ = nullptr;
 }
 
