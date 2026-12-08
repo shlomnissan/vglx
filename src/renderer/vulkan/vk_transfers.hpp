@@ -80,6 +80,8 @@ struct VKTransfers {
 
     auto FinishTransfer(TransferWorker& worker, VkResult result) -> TransferResult;
 
+    auto Destroy() -> void;
+
     ~VKTransfers();
 };
 

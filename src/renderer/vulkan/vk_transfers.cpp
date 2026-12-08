@@ -303,7 +303,7 @@ auto VKTransfers::FinishTransfer(TransferWorker& worker, VkResult result) -> Tra
     };
 }
 
-VKTransfers::~VKTransfers() {
+auto VKTransfers::Destroy() -> void {
     if (std::ranges::any_of(workers, &TransferWorker::pending)) {
         const auto result = vkQueueWaitIdle(device.graphics.handle);
         if (result != VK_SUCCESS && result != VK_ERROR_DEVICE_LOST) {
@@ -312,6 +312,13 @@ VKTransfers::~VKTransfers() {
     }
 
     for (auto& worker : workers) destroy_worker(device, worker);
+
+    workers.clear();
+    available_workers.clear();
+}
+
+VKTransfers::~VKTransfers() {
+    Destroy();
 }
 
 }

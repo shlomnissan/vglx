@@ -153,13 +153,6 @@ struct VulkanParamsCreateBuffer {
     VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
 };
 
-struct VulkanParamsCopyDataToBuffer {
-    const VulkanDevice& device;
-    std::span<const std::byte> data;
-    const VulkanBuffer& destination;
-    VkDeviceSize destination_offset {0};
-};
-
 struct VulkanParamsTransitionImageLayout {
     VkImage image;
     VkCommandBuffer command_buffer;
@@ -198,8 +191,6 @@ auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> std::expected<V
 auto vk_create_image(const VulkanParamsCreateImage& params) -> std::expected<VulkanImage, std::string>;
 
 auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> std::expected<VkImageView, std::string>;
-
-auto vk_copy_data_to_buffer(const VulkanParamsCopyDataToBuffer& params) -> std::expected<void, std::string>;
 
 auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> std::expected<std::optional<uint32_t>, std::string>;
 

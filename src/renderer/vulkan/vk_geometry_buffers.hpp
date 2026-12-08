@@ -12,11 +12,13 @@
 #include "vglx/geometries/geometry.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_transfers.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -27,6 +29,7 @@ struct VKGeometryBuffers {
     struct Entry {
         uint32_t version;
         std::shared_ptr<VulkanBuffer> buffer;
+        std::optional<TransferTicket> ticket {std::nullopt};
     };
 
     std::unordered_map<std::string, Entry> cache {};
@@ -35,7 +38,9 @@ struct VKGeometryBuffers {
 
     const VulkanDevice& device;
 
-    VKGeometryBuffers(const VulkanDevice& device) : device(device) {};
+    VKTransfers& transfers;
+
+    VKGeometryBuffers(const VulkanDevice& device, VKTransfers& transfers) : device(device), transfers(transfers) {};
 
     VKGeometryBuffers(const VKGeometryBuffers&) = delete;
     VKGeometryBuffers(VKGeometryBuffers&&) = delete;

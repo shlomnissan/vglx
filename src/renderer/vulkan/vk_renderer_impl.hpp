@@ -14,6 +14,7 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
+#include "renderer/vulkan/vk_transfers.hpp"
 
 #include <array>
 #include <cstdint>
@@ -76,7 +77,8 @@ private:
     VulkanSurface surface_;
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
-    VKGeometryBuffers geometry_buffers_ {device_};
+    VKTransfers transfers_ {device_};
+    VKGeometryBuffers geometry_buffers_ {device_, transfers_};
     VulkanPipeline test_pipeline_;
 
     RenderLists render_lists_;
@@ -94,9 +96,9 @@ private:
 
     bool recreate_swapchain_ {false};
 
-    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::size_t;
+    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::expected<std::size_t, std::string>;
 
-    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<void, std::string>;
+    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<bool, std::string>;
 };
 
 }

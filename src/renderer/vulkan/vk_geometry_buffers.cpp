@@ -7,7 +7,10 @@
 
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 
+#include <format>
 #include <span>
+
+#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
@@ -42,55 +45,59 @@ auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry) -> std::expected<std:
 auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
     auto it = cache.find(owner.UUID());
     if (it != cache.end()) {
+        if (it->second.ticket.has_value()) {
+            const auto result = transfers.Check(it->second.ticket.value());
+            if (result.status == TransferStatus::DeviceLost) {
+                return std::unexpected(std::format("Failed to complete buffer transfer: {}", string_VkResult(result.error.value())));
+            }
+
+            if (result.status == TransferStatus::Pending) {
+                return nullptr;
+            }
+
+            it->second.ticket.reset();
+        }
+
         if (it->second.version == version) {
             return it->second.buffer;
         }
+    }
 
-        if (data.size() <= it->second.buffer->size) {
-            auto result = vk_copy_data_to_buffer({
-                .device = device,
-                .data = data,
-                .destination = *it->second.buffer,
-                .destination_offset = 0u
-            });
+    auto shared_buffer = std::shared_ptr<VulkanBuffer> {};
+    if (it != cache.end() && data.size() <= it->second.buffer->size) {
+        shared_buffer = it->second.buffer;
+    } else {
+        auto buffer = vk_create_buffer({
+            .device = device,
+            .size = data.size(),
+            .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage
+        });
 
-            if (!result.has_value()) {
-                return std::unexpected(result.error());
+        if (!buffer.has_value()) {
+            return std::unexpected(buffer.error());
+        }
+
+        shared_buffer = std::shared_ptr<VulkanBuffer> {
+            new VulkanBuffer {buffer.value()},
+            [device = &device](VulkanBuffer* buffer) {
+                vk_destroy_buffer(*device, *buffer);
+                delete buffer;
             }
-
-            it->second.version = version;
-            return it->second.buffer;
-        }
+        };
     }
 
-    auto buffer = vk_create_buffer({
-        .device = device,
-        .size = data.size(),
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage
-    });
-
-    if (!buffer.has_value()) return std::unexpected(buffer.error());
-
-    auto shared_buffer = std::shared_ptr<VulkanBuffer> {
-        new VulkanBuffer {buffer.value()},
-        [device = &device](VulkanBuffer* buffer) {
-            vk_destroy_buffer(*device, *buffer);
-            delete buffer;
-        }
-    };
-
-    auto result = vk_copy_data_to_buffer({
-        .device = device,
+    const auto result = transfers.Transfer({
         .data = data,
-        .destination = *shared_buffer,
-        .destination_offset = 0u
+        .destination = shared_buffer
     });
 
-    if (!result.has_value()) {
-        return std::unexpected(result.error());
+    if (result.status == TransferStatus::DeviceLost) {
+        return std::unexpected(std::format("Failed to transfer buffer data: {}", string_VkResult(result.error.value())));
     }
 
-    auto entry = Entry {.version = version, .buffer = shared_buffer};
+    if (result.status == TransferStatus::Rejected) return nullptr;
+
+    auto entry = Entry {.version = version, .buffer = shared_buffer, .ticket = result.ticket};
     if (it == cache.end()) {
         RegisterEviction(owner, owner.UUID());
         cache.emplace(owner.UUID(), entry);
@@ -98,7 +105,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         it->second = entry;
     }
 
-    return shared_buffer;
+    return result.status == TransferStatus::Completed ? shared_buffer : nullptr;
 }
 
 auto VKGeometryBuffers::RegisterEviction(Disposable& disposable, const std::string& uuid) -> void {

@@ -157,7 +157,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
-auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::size_t {
+auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::expected<std::size_t, std::string> {
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
@@ -169,16 +169,18 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     for (auto* renderable : render_lists_.Opaque()) {
         auto result = RenderObject(cmd, *renderable);
         if (!result.has_value()) {
-            Logger::LogOnce(LogLevel::Error, "Skipped draw {}: {}", renderable->DisplayName(), result.error());
-            continue;
+            return std::unexpected(std::format("Failed to render {}: {}", renderable->DisplayName(), result.error()));
         }
-        ++drawn;
+
+        if (result.value()) {
+            ++drawn;
+        }
     }
 
     return drawn;
 }
 
-auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<void, std::string> {
+auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<bool, std::string> {
     const auto geometry = renderable.GetGeometry();
 
     auto inputs = std::array {BufferAttribute::kPosition, BufferAttribute::kColor};
@@ -191,30 +193,41 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return std::unexpected(buffer.error());
         }
 
+        // skip rendering object if attribute buffer is incomplete
+        if (buffer.value() == nullptr) {
+            return false;
+        }
+
         buffers[binding] = buffer.value()->handle;
     }
 
-    const auto index_count = geometry->GetIndexData().size();
-    if (!std::in_range<uint32_t>(index_count)) {
-        return std::unexpected("Index count exceeds the draw limit.");
-    }
-
-    const auto offsets = std::array<VkDeviceSize, inputs.size()> {};
-    vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
-
+    auto index_count = geometry->GetIndexData().size();
+    auto index_buffer = std::shared_ptr<VulkanBuffer> {};
     if (index_count > 0) {
         const auto indices = geometry_buffers_.GetIndexBuffer(*geometry);
         if (!indices.has_value()) {
             return std::unexpected(indices.error());
         }
 
-        vkCmdBindIndexBuffer(cmd, indices.value()->handle, 0, VK_INDEX_TYPE_UINT32);
+        // skip rendering object if index buffer is incomplete
+        if (indices.value() == nullptr) {
+            return false;
+        }
+
+        index_buffer = indices.value();
+    }
+
+    const auto offsets = std::array<VkDeviceSize, inputs.size()> {};
+    vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
+
+    if (index_buffer != nullptr) {
+        vkCmdBindIndexBuffer(cmd, index_buffer->handle, 0, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), 1, 0, 0, 0);
     } else {
         vkCmdDraw(cmd, geometry->VertexCount(), 1, 0, 0);
     }
 
-    return {};
+    return true;
 }
 
 auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
@@ -234,14 +247,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {.status = RenderStatus::InvalidRequest, .message = "Vulkan rendering requires a scene and camera"};
     }
 
-    if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
-        return {.status = RenderStatus::Skipped, .message = "Framebuffer has zero extent"};
-    }
-
     const auto fail = [this](std::string message) -> RenderResult {
         fatal_error_ = std::move(message);
         return {.status = RenderStatus::Fatal, .message = *fatal_error_};
     };
+
+    if (auto result = transfers_.Collect(); !result.has_value()) {
+        return fail(result.error());
+    }
+
+    if (window_->framebuffer_width == 0 || window_->framebuffer_height == 0) {
+        return {.status = RenderStatus::Skipped, .message = "Framebuffer has zero extent"};
+    }
 
     const auto& frame = frames_[current_frame_];
 
@@ -349,6 +366,9 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     vkCmdSetScissor(frame.command_buffer, 0, 1, &scissor);
 
     const auto drawn = RenderScene(frame.command_buffer, scene, camera);
+    if (!drawn.has_value()) {
+        return fail(drawn.error());
+    }
 
     vkCmdEndRendering(frame.command_buffer);
 
@@ -386,7 +406,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error());
     }
 
-    rendered_objects_per_frame_ = drawn;
+    rendered_objects_per_frame_ = drawn.value();
+
     auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
     if (!presentation_result.has_value()) {
         return fail(presentation_result.error());
@@ -424,7 +445,10 @@ auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 Renderer::Impl::~Impl() {
     if (device_.handle != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_.handle);
+
+        transfers_.Destroy();
         geometry_buffers_.Destroy();
+
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i]);
         }
