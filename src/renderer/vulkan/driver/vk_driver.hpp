@@ -226,6 +226,8 @@ auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCo
 
 auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> VulkanResult<void>;
 
+auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& frame, const VulkanSwapchainImage& image) -> VulkanResult<void>;
+
 auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;

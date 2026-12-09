@@ -7,6 +7,8 @@
 
 #include "vk_driver.hpp"
 
+#include <array>
+
 namespace vglx {
 
 auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> VulkanResult<VkCommandBuffer> {
@@ -63,6 +65,48 @@ auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> 
     const auto result = vkQueueSubmit2(params.queue, 1, &submit_info, params.fence);
     if (result != VK_SUCCESS) {
         return vk_error(result, "Failed to submit command buffer");
+    }
+
+    return {};
+}
+
+auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& frame, const VulkanSwapchainImage& image) -> VulkanResult<void> {
+    const auto wait_info = VkSemaphoreSubmitInfo {
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = frame.image_available,
+        .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+    };
+
+    const auto signal_info = VkSemaphoreSubmitInfo {
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = image.render_finished,
+        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+    };
+
+    const auto command_buffers = std::array {
+        VkCommandBufferSubmitInfo {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+            .commandBuffer = frame.upload_command_buffer
+        },
+        VkCommandBufferSubmitInfo {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+            .commandBuffer = frame.draw_command_buffer
+        }
+    };
+
+    const auto submit_info = VkSubmitInfo2 {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+        .waitSemaphoreInfoCount = 1,
+        .pWaitSemaphoreInfos = &wait_info,
+        .commandBufferInfoCount = static_cast<uint32_t>(command_buffers.size()),
+        .pCommandBufferInfos = command_buffers.data(),
+        .signalSemaphoreInfoCount = 1,
+        .pSignalSemaphoreInfos = &signal_info
+    };
+
+    const auto result = vkQueueSubmit2(device.graphics.handle, 1, &submit_info, frame.in_flight);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to submit frame");
     }
 
     return {};

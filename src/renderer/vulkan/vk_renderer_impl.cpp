@@ -289,13 +289,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {.status = RenderStatus::Recovering, .message = "Swapchain is out of date; recreation scheduled"};
     }
 
-    auto& image = swapchain_.images[*next_image.value()];
-    auto command_buffer = frame.draw_command_buffer;
-
-    auto command_result = vk_command_begin_recording(command_buffer);
+    auto command_result = vk_command_begin_recording(frame.upload_command_buffer);
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
+
+    command_result = vk_command_begin_recording(frame.draw_command_buffer);
+    if (!command_result.has_value()) {
+        return fail(command_result.error().message);
+    }
+
+    auto& image = swapchain_.images[*next_image.value()];
+    auto command_buffer = frame.draw_command_buffer;
 
     vk_command_transition_image_layout({
         .image = image.handle,
@@ -371,7 +376,12 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_NONE
     });
 
-    command_result = vk_command_end_recording(command_buffer);
+    command_result = vk_command_end_recording(frame.draw_command_buffer);
+    if (!command_result.has_value()) {
+        return fail(command_result.error().message);
+    }
+
+    command_result = vk_command_end_recording(frame.upload_command_buffer);
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
@@ -381,14 +391,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(std::format("Failed to reset frame-in-flight fence: {}", string_VkResult(result)));
     }
 
-    command_result = vk_submit_command_buffer({
-        .queue = device_.graphics.handle,
-        .command_buffer = command_buffer,
-        .wait_semaphore = frame.image_available,
-        .wait_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-        .signal_semaphore = image.render_finished,
-        .fence = frame.in_flight
-    });
+    command_result = vk_command_submit_frame(device_, frame, image);
 
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
