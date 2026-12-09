@@ -18,7 +18,8 @@ namespace vglx {
 namespace {
 
 auto destroy_worker(const VulkanDevice& device, TransferWorker& worker) -> void {
-    vk_free_command_buffer(device, device.transfer_command_pool, worker.command_buffer);
+    vk_free_command_buffer(device, device.graphics_command_pool, worker.command_buffer);
+
     vk_destroy_buffer(device, worker.staging_buffer);
 
     vk_destroy_fence(device, worker.fence);
@@ -41,7 +42,7 @@ auto create_worker(const VulkanDevice& device, uint32_t id, VkDeviceSize size) -
         return std::unexpected(staging_buffer.error());
     }
 
-    auto command_buffer = vk_allocate_command_buffer(device, device.transfer_command_pool);
+    auto command_buffer = vk_allocate_command_buffer(device, device.graphics_command_pool);
     if (!command_buffer.has_value()) {
         vk_destroy_buffer(device, staging_buffer.value());
         return std::unexpected(command_buffer.error());
@@ -49,7 +50,7 @@ auto create_worker(const VulkanDevice& device, uint32_t id, VkDeviceSize size) -
 
     auto fence = vk_create_fence(device);
     if (!fence.has_value()) {
-        vk_free_command_buffer(device, device.transfer_command_pool, command_buffer.value());
+        vk_free_command_buffer(device, device.graphics_command_pool, command_buffer.value());
         vk_destroy_buffer(device, staging_buffer.value());
         return std::unexpected(fence.error());
     }
@@ -114,12 +115,12 @@ auto VKTransfers::Transfer(const TransferParameters& params) -> TransferResult {
         return reject(vk_error(result, "Failed to reset transfer fence").error());
     }
 
-    auto command_result = vk_cmd_begin_recording(worker.command_buffer, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+    auto command_result = vk_command_begin_recording(worker.command_buffer, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
     if (!command_result.has_value()) {
         return reject(command_result.error());
     }
 
-    vk_cmd_copy_buffer({
+    vk_command_copy_buffer({
         .command_buffer = worker.command_buffer,
         .src_buffer = worker.staging_buffer.handle,
         .dst_buffer = params.destination->handle,
@@ -128,7 +129,7 @@ auto VKTransfers::Transfer(const TransferParameters& params) -> TransferResult {
         .size = size
     });
 
-    command_result = vk_cmd_end_recording(worker.command_buffer);
+    command_result = vk_command_end_recording(worker.command_buffer);
     if (!command_result.has_value()) {
         return reject(command_result.error());
     }

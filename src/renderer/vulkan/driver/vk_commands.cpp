@@ -68,7 +68,7 @@ auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> 
     return {};
 }
 
-auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags) -> VulkanResult<void> {
+auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags) -> VulkanResult<void> {
     auto begin_info = VkCommandBufferBeginInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = flags
@@ -81,7 +81,7 @@ auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsage
     return {};
 }
 
-auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> {
+auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> {
     auto result = vkEndCommandBuffer(command_buffer);
     if (result != VK_SUCCESS) {
         return vk_error(result, "Failed to end recording commands");
@@ -90,7 +90,7 @@ auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> 
     return {};
 }
 
-auto vk_cmd_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
+auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
     const auto before_copy_barrier = VkBufferMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -142,7 +142,7 @@ auto vk_cmd_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
     vkCmdPipelineBarrier2(params.command_buffer, &after_dependency);
 }
 
-auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {
+auto vk_command_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {
     auto barrier = VkImageMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .srcStageMask = params.src_stage,

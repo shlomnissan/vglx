@@ -290,15 +290,16 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     auto& image = swapchain_.images[*next_image.value()];
+    auto command_buffer = frame.draw_command_buffer;
 
-    auto command_result = vk_cmd_begin_recording(frame.command_buffer);
+    auto command_result = vk_command_begin_recording(command_buffer);
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
 
-    vk_cmd_transition_image_layout({
+    vk_command_transition_image_layout({
         .image = image.handle,
-        .command_buffer = frame.command_buffer,
+        .command_buffer = command_buffer,
         .new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .src_access = VK_ACCESS_2_NONE,
@@ -333,7 +334,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .pColorAttachments = &attachment
     };
 
-    vkCmdBeginRendering(frame.command_buffer, &rendering_info);
+    vkCmdBeginRendering(command_buffer, &rendering_info);
 
     auto& extent = swapchain_.extent;
     auto vw = static_cast<float>(extent.width);
@@ -349,19 +350,19 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto scissor = VkRect2D {.offset = {0, 0}, .extent = extent};
 
-    vkCmdSetViewport(frame.command_buffer, 0, 1, &viewport);
-    vkCmdSetScissor(frame.command_buffer, 0, 1, &scissor);
+    vkCmdSetViewport(command_buffer, 0, 1, &viewport);
+    vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
-    const auto drawn = RenderScene(frame.command_buffer, scene, camera);
+    const auto drawn = RenderScene(command_buffer, scene, camera);
     if (!drawn.has_value()) {
         return fail(drawn.error());
     }
 
-    vkCmdEndRendering(frame.command_buffer);
+    vkCmdEndRendering(command_buffer);
 
-    vk_cmd_transition_image_layout({
+    vk_command_transition_image_layout({
         .image = image.handle,
-        .command_buffer = frame.command_buffer,
+        .command_buffer = command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .new_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         .src_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -370,7 +371,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_NONE
     });
 
-    command_result = vk_cmd_end_recording(frame.command_buffer);
+    command_result = vk_command_end_recording(command_buffer);
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
@@ -382,7 +383,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     command_result = vk_submit_command_buffer({
         .queue = device_.graphics.handle,
-        .command_buffer = frame.command_buffer,
+        .command_buffer = command_buffer,
         .wait_semaphore = frame.image_available,
         .wait_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .signal_semaphore = image.render_finished,

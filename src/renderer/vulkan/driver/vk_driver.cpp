@@ -76,12 +76,19 @@ auto vk_create_frame(const VulkanDevice& device) -> VulkanResult<VulkanFrame> {
     }
     frame.image_available = semaphore.value();
 
-    auto command_buffer = vk_allocate_command_buffer(device, device.graphics_command_pool);
-    if (!command_buffer.has_value()) {
+    auto draw_command_buffer = vk_allocate_command_buffer(device, device.graphics_command_pool);
+    if (!draw_command_buffer.has_value()) {
         vk_destroy_frame(device, frame);
-        return std::unexpected(command_buffer.error());
+        return std::unexpected(draw_command_buffer.error());
     }
-    frame.command_buffer = command_buffer.value();
+    frame.draw_command_buffer = draw_command_buffer.value();
+
+    auto upload_command_buffer = vk_allocate_command_buffer(device, device.graphics_command_pool);
+    if (!upload_command_buffer.has_value()) {
+        vk_destroy_frame(device, frame);
+        return std::unexpected(upload_command_buffer.error());
+    }
+    frame.upload_command_buffer = upload_command_buffer.value();
 
     return frame;
 }
@@ -122,7 +129,8 @@ auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, ui
 }
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void {
-    vk_free_command_buffer(device, device.graphics_command_pool, frame.command_buffer);
+    vk_free_command_buffer(device, device.graphics_command_pool, frame.upload_command_buffer);
+    vk_free_command_buffer(device, device.graphics_command_pool, frame.draw_command_buffer);
     vk_destroy_semaphore(device, frame.image_available);
     vk_destroy_fence(device, frame.in_flight);
 

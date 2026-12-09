@@ -67,7 +67,6 @@ struct VulkanDevice {
     VulkanQueue present {};
 
     VkCommandPool graphics_command_pool {VK_NULL_HANDLE};
-    VkCommandPool transfer_command_pool {VK_NULL_HANDLE};
     VkCommandPool compute_command_pool {VK_NULL_HANDLE};
 
     VkPhysicalDeviceProperties device_properties {};
@@ -96,7 +95,8 @@ struct VulkanPipeline {
 };
 
 struct VulkanFrame {
-    VkCommandBuffer command_buffer {VK_NULL_HANDLE};
+    VkCommandBuffer draw_command_buffer {VK_NULL_HANDLE};
+    VkCommandBuffer upload_command_buffer {VK_NULL_HANDLE};
     VkFence in_flight {VK_NULL_HANDLE};
     VkSemaphore image_available {VK_NULL_HANDLE};
 };
@@ -226,13 +226,13 @@ auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCo
 
 auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> VulkanResult<void>;
 
-auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
+auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
-auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
+auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
 
-auto vk_cmd_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
+auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
-auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
+auto vk_command_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 
 auto vk_destroy_pipeline(const VulkanDevice& device, VulkanPipeline& pipeline) -> void;
 
