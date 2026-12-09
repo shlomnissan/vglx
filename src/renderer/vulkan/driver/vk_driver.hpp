@@ -162,6 +162,15 @@ struct VulkanParamsCreateBuffer {
     VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
 };
 
+struct VulkanParamsCopyBuffer {
+    VkCommandBuffer command_buffer;
+    VkBuffer src_buffer;
+    VkBuffer dst_buffer;
+    VkDeviceSize src_offset;
+    VkDeviceSize dst_offset;
+    VkDeviceSize size;
+};
+
 struct VulkanParamsTransitionImageLayout {
     VkImage image;
     VkCommandBuffer command_buffer;
@@ -220,6 +229,8 @@ auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> 
 auto vk_cmd_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
 auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
+
+auto vk_cmd_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
 auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 

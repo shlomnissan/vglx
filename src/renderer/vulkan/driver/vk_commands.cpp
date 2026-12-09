@@ -90,6 +90,58 @@ auto vk_cmd_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> 
     return {};
 }
 
+auto vk_cmd_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
+    const auto before_copy_barrier = VkBufferMemoryBarrier2 {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = params.dst_buffer,
+        .offset = params.dst_offset,
+        .size = params.size
+    };
+
+    const auto before_dependency = VkDependencyInfo {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .bufferMemoryBarrierCount = 1,
+        .pBufferMemoryBarriers = &before_copy_barrier
+    };
+
+    vkCmdPipelineBarrier2(params.command_buffer, &before_dependency);
+
+    const auto region = VkBufferCopy {
+        .srcOffset = params.src_offset,
+        .dstOffset = params.dst_offset,
+        .size = params.size
+    };
+
+    vkCmdCopyBuffer(params.command_buffer, params.src_buffer, params.dst_buffer, 1, &region);
+
+    const auto after_copy_barrier = VkBufferMemoryBarrier2 {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = params.dst_buffer,
+        .offset = params.dst_offset,
+        .size = params.size
+    };
+
+    const auto after_dependency = VkDependencyInfo {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .bufferMemoryBarrierCount = 1,
+        .pBufferMemoryBarriers = &after_copy_barrier
+    };
+
+    vkCmdPipelineBarrier2(params.command_buffer, &after_dependency);
+}
+
 auto vk_cmd_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {
     auto barrier = VkImageMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,

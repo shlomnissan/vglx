@@ -119,50 +119,14 @@ auto VKTransfers::Transfer(const TransferParameters& params) -> TransferResult {
         return reject(command_result.error());
     }
 
-    const auto before_copy_barrier = VkBufferMemoryBarrier2 {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .buffer = params.destination->handle,
-        .offset = params.destination_offset,
+    vk_cmd_copy_buffer({
+        .command_buffer = worker.command_buffer,
+        .src_buffer = worker.staging_buffer.handle,
+        .dst_buffer = params.destination->handle,
+        .src_offset = 0,
+        .dst_offset = params.destination_offset,
         .size = size
-    };
-
-    const auto before_dependency = VkDependencyInfo {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .bufferMemoryBarrierCount = 1,
-        .pBufferMemoryBarriers = &before_copy_barrier
-    };
-
-    vkCmdPipelineBarrier2(worker.command_buffer, &before_dependency);
-
-    const auto region = VkBufferCopy {.dstOffset = params.destination_offset, .size = size};
-    vkCmdCopyBuffer(worker.command_buffer, worker.staging_buffer.handle, params.destination->handle, 1, &region);
-
-    const auto after_copy_barrier = VkBufferMemoryBarrier2 {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .buffer = params.destination->handle,
-        .offset = params.destination_offset,
-        .size = size
-    };
-
-    const auto after_dependency = VkDependencyInfo {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .bufferMemoryBarrierCount = 1,
-        .pBufferMemoryBarriers = &after_copy_barrier
-    };
-
-    vkCmdPipelineBarrier2(worker.command_buffer, &after_dependency);
+    });
 
     command_result = vk_cmd_end_recording(worker.command_buffer);
     if (!command_result.has_value()) {
