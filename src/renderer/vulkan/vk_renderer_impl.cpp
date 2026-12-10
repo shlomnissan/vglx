@@ -139,7 +139,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 
 auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
 
-auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::expected<std::size_t, std::string> {
+auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t> {
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
@@ -151,7 +151,9 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     for (auto* renderable : render_lists_.Opaque()) {
         auto result = RenderObject(cmd, *renderable);
         if (!result.has_value()) {
-            return std::unexpected(std::format("Failed to render {}: {}", renderable->DisplayName(), result.error()));
+            auto error = result.error();
+            error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
+            return std::unexpected(std::move(error));
         }
 
         if (result.value()) {
@@ -162,7 +164,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     return drawn;
 }
 
-auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<bool, std::string> {
+auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> VulkanResult<bool> {
     const auto geometry = renderable.GetGeometry();
 
     auto inputs = std::array {BufferAttribute::kPosition, BufferAttribute::kColor};
@@ -170,6 +172,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     for (auto binding = std::size_t {0}; binding < inputs.size(); ++binding) {
         auto attribute = geometry->GetAttribute(inputs[binding]);
+        if (attribute == nullptr) {
+            Logger::LogOnce(
+                LogLevel::Error,
+                "Skipped rendering {}. Missing vertex attribute {}",
+                renderable.DisplayName(),
+                inputs[binding]
+            );
+
+            return false;
+        }
+
         auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute, frames_[current_frame_]);
         if (!buffer.has_value()) {
             return std::unexpected(buffer.error());
@@ -376,7 +389,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     const auto drawn = RenderScene(command_buffer, scene, camera);
     if (!drawn.has_value()) {
-        return fail(drawn.error());
+        return fail(drawn.error().message);
     }
 
     vkCmdEndRendering(command_buffer);

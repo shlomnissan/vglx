@@ -15,7 +15,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <span>
 #include <string>
@@ -45,11 +44,11 @@ struct VKGeometryBuffers {
     auto operator=(const VKGeometryBuffers&) -> VKGeometryBuffers& = delete;
     auto operator=(VKGeometryBuffers&&) -> VKGeometryBuffers& = delete;
 
-    auto GetVertexAttributeBuffer(BufferAttribute& attribute, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
+    auto GetVertexAttributeBuffer(BufferAttribute& attribute, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
 
-    auto GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
+    auto GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
 
-    auto GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string>;
+    auto GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
 
     auto RegisterEviction(Disposable& disposable, const std::string& uuid) -> void;
 

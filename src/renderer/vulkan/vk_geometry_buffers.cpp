@@ -9,40 +9,67 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
+#include "utilities/logger.hpp"
 
 #include <span>
 
 namespace vglx {
 
-auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
     if (attribute.Disposed()) {
-        return std::unexpected("Failed to get vertex attribute: buffer attribute is disposed.");
+        Logger::LogOnce(
+            LogLevel::Error,
+            "Failed to get vertex buffer for attribute {} ({}). The attribute has been disposed",
+            attribute.name,
+            attribute.UUID()
+        );
+
+        return nullptr;
     }
 
     if (!attribute.IsValid()) {
-        return std::unexpected("Failed to get vertex attribute: buffer attribute is invalid.");
+        Logger::LogOnce(
+            LogLevel::Error,
+            "Failed to get vertex buffer for attribute {} ({}). Invalid attribute, missing name or data",
+            attribute.name,
+            attribute.UUID()
+        );
+
+        return nullptr;
     }
 
     const auto data = std::as_bytes(std::span {attribute.GetData()});
     return GetBuffer(attribute, attribute.GetVersion(), data, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, frame);
 }
 
-auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
     if (geometry.Disposed()) {
-        return std::unexpected("Failed to get index buffer: geometry is disposed.");
+        Logger::LogOnce(
+            LogLevel::Error,
+            "Failed to get index buffer for geometry {}. The geometry has been disposed",
+            geometry.DisplayName()
+        );
+
+        return nullptr;
     }
 
     const auto indices = std::span {geometry.GetIndexData()};
     if (indices.empty()) return std::shared_ptr<VulkanBuffer> {};
 
     if (geometry.GetMaxIndex() >= geometry.VertexCount()) {
-        return std::unexpected("Failed to get index buffer: index exceeds the geometry's vertex range.");
+        Logger::LogOnce(
+            LogLevel::Error,
+            "Invalid index buffer for geometry {}. Max index element exceeds vertex count",
+            geometry.DisplayName()
+        );
+
+        return nullptr;
     }
 
     return GetBuffer(geometry, geometry.GetIndexVersion(), std::as_bytes(indices), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, frame);
 }
 
-auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
     auto it = cache.find(owner.UUID());
     if (it != cache.end() && it->second.version == version) {
         frame.buffers.emplace_back(it->second.buffer);
@@ -61,10 +88,11 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
 
         if (!buffer.has_value()) {
             if (buffer.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || buffer.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+                Logger::LogOnce(LogLevel::Warning, "Skipped buffer upload for {}. {}", owner.DisplayName(), buffer.error().message);
                 return nullptr;
             }
 
-            return std::unexpected(buffer.error().message);
+            return std::unexpected(buffer.error());
         }
 
         shared_buffer = std::shared_ptr<VulkanBuffer> {
@@ -79,10 +107,11 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
     auto slices = frame.allocator.Write(device, data);
     if (!slices.has_value()) {
         if (slices.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || slices.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            Logger::LogOnce(LogLevel::Warning, "Skipped buffer upload for {}. {}", owner.DisplayName(), slices.error().message);
             return nullptr;
         }
 
-        return std::unexpected(slices.error().message);
+        return std::unexpected(slices.error());
     }
 
     auto dst_offset = VkDeviceSize {0};

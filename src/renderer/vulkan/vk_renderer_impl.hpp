@@ -96,9 +96,9 @@ private:
 
     bool recreate_swapchain_ {false};
 
-    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> std::expected<std::size_t, std::string>;
+    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
-    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> std::expected<bool, std::string>;
+    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> VulkanResult<bool>;
 
     auto Destroy() -> void;
 };
