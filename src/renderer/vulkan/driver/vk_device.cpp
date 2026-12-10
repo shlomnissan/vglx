@@ -11,6 +11,7 @@
 #include <optional>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 namespace vglx {
 
@@ -135,7 +136,7 @@ auto get_physical_devices(VkInstance instance, VkSurfaceKHR surface) -> VulkanRe
 }
 
 auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices) -> std::optional<VulkanPhysicalDevice> {
-    auto curr_rating = 0;
+    auto curr_rating = std::pair {0, 0};
     auto curr_match = std::optional<VulkanPhysicalDevice> {std::nullopt};
 
     for (auto& device : physical_devices) {
@@ -154,13 +155,22 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
         device.features.dynamic_rendering = true;
         device.features.sampler_anisotropy = features.features.samplerAnisotropy;
 
-        auto rating = 1;
-        if (device.type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) rating += 100;
-        if (device.features.sampler_anisotropy) rating += 10;
-        if (device.is_shared_graphics_present_queue) rating += 5;
-        if (device.is_dedicated_compute_queue) rating += 1;
+        auto type_rating = 1;
+        switch (device.type) {
+            case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: type_rating = 5; break;
+            case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: type_rating = 4; break;
+            case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: type_rating = 3; break;
+            case VK_PHYSICAL_DEVICE_TYPE_CPU: type_rating = 2; break;
+            default: break;
+        }
 
-        if (rating >= curr_rating) {
+        auto feature_rating = 0;
+        if (device.features.sampler_anisotropy) feature_rating += 10;
+        if (device.is_shared_graphics_present_queue) feature_rating += 5;
+        if (device.is_dedicated_compute_queue) feature_rating += 1;
+
+        const auto rating = std::pair {type_rating, feature_rating};
+        if (rating > curr_rating) {
             curr_rating = rating;
             curr_match = device;
         }
