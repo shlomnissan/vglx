@@ -14,13 +14,16 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
+#include "renderer/vulkan/vk_host_buffer_allocator.hpp"
 #include "renderer/vulkan/vk_transfers.hpp"
 
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace vglx {
 
@@ -69,6 +72,11 @@ public:
     ~Impl();
 
 private:
+    struct FrameResources {
+        VKHostBufferAllocator allocator;
+        std::vector<std::shared_ptr<VulkanBuffer>> buffers;
+    };
+
     Renderer::Parameters params_;
 
     Window::Impl* window_ {nullptr};
@@ -85,6 +93,7 @@ private:
     RenderLists render_lists_;
 
     std::array<VulkanFrame, kMaxFramesInFlight> frames_;
+    std::array<FrameResources, kMaxFramesInFlight> frame_resources_;
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;

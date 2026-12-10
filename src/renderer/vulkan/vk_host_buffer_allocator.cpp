@@ -8,10 +8,11 @@
 #include "renderer/vulkan/vk_host_buffer_allocator.hpp"
 
 #include <algorithm>
+#include <cassert>
 
 namespace vglx {
 
-auto VKHostBufferAllocator::Write(std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>> {
+auto VKHostBufferAllocator::Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>> {
     auto slices = std::vector<Slice> {};
 
     for (auto i = curr_block; !data.empty(); ++i) {
@@ -73,14 +74,10 @@ auto VKHostBufferAllocator::Reset() -> void {
     curr_block = 0;
 }
 
-auto VKHostBufferAllocator::Destroy() -> void {
+auto VKHostBufferAllocator::Destroy(const VulkanDevice& device) -> void {
     for (auto& block : blocks) vk_destroy_buffer(device, block.buffer);
     blocks.clear();
     curr_block = 0;
-}
-
-VKHostBufferAllocator::~VKHostBufferAllocator() {
-    Destroy();
 }
 
 }

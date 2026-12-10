@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <exception>
 #include <format>
 #include <utility>
 
@@ -177,6 +178,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return false;
         }
 
+        frame_resources_[current_frame_].buffers.emplace_back(buffer.value());
         buffers[binding] = buffer.value()->handle;
     }
 
@@ -193,6 +195,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return false;
         }
 
+        frame_resources_[current_frame_].buffers.emplace_back(indices.value());
         index_buffer = indices.value();
     }
 
@@ -256,6 +259,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
+    auto& frame_resources = frame_resources_[current_frame_];
+    frame_resources.allocator.Reset();
+    frame_resources.buffers.clear();
+
     if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
             .device = device_,
@@ -275,8 +282,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         swapchain_requested_extent_ = framebuffer_extent;
 
         recreate_swapchain_ = false;
-
-        return {.status = RenderStatus::Skipped, .message = "Swapchain recreated; rendering will resume on the next call"};
     }
 
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
@@ -435,13 +440,18 @@ auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 
 auto Renderer::Impl::Destroy() -> void {
     if (device_.handle != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(device_.handle);
+        const auto result = vkDeviceWaitIdle(device_.handle);
+        if (result != VK_SUCCESS && result != VK_ERROR_DEVICE_LOST) {
+            std::terminate();
+        }
 
         transfers_.Destroy();
         geometry_buffers_.Destroy();
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i]);
+            frame_resources_[i].allocator.Destroy(device_);
+            frame_resources_[i].buffers.clear();
         }
     }
 
