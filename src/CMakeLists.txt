@@ -95,6 +95,7 @@ set(VULKAN_SOURCES
     "renderer/vulkan/driver/vk_surface.cpp"
     "renderer/vulkan/driver/vk_swapchain.cpp"
     "renderer/vulkan/driver/vk_types.hpp"
+    "renderer/vulkan/vk_frame.cpp"
     "renderer/vulkan/vk_frame.hpp"
     "renderer/vulkan/vk_geometry_buffers.cpp"
     "renderer/vulkan/vk_geometry_buffers.hpp"

@@ -270,6 +270,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     frames_[current_frame_].allocator.Reset();
     frames_[current_frame_].buffers.clear();
+    frames_[current_frame_].has_uploads = false;
 
     if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
@@ -306,22 +307,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
-
-    const auto before_copy_barrier = VkMemoryBarrier2 {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT
-    };
-
-    const auto before_copy_dependency = VkDependencyInfo {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .memoryBarrierCount = 1,
-        .pMemoryBarriers = &before_copy_barrier
-    };
-
-    vkCmdPipelineBarrier2(frame.upload_command_buffer, &before_copy_dependency);
 
     command_result = vk_command_begin_recording(frame.draw_command_buffer);
     if (!command_result.has_value()) {
@@ -410,21 +395,23 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error().message);
     }
 
-    const auto after_copy_barrier = VkMemoryBarrier2 {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-    };
+    if (frames_[current_frame_].has_uploads) {
+        const auto after_uploads_barrier = VkMemoryBarrier2 {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
+        };
 
-    const auto after_copy_dependency = VkDependencyInfo {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-        .memoryBarrierCount = 1,
-        .pMemoryBarriers = &after_copy_barrier
-    };
+        const auto after_uploads_dependency = VkDependencyInfo {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &after_uploads_barrier
+        };
 
-    vkCmdPipelineBarrier2(frame.upload_command_buffer, &after_copy_dependency);
+        vkCmdPipelineBarrier2(frame.upload_command_buffer, &after_uploads_dependency);
+    }
 
     command_result = vk_command_end_recording(frame.upload_command_buffer);
     if (!command_result.has_value()) {

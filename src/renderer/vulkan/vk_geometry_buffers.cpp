@@ -116,6 +116,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
 
     auto dst_offset = VkDeviceSize {0};
     for (const auto& slice : slices.value()) {
+        frame.PrepareUploads();
         vk_command_copy_buffer({
             .command_buffer = frame.handles.upload_command_buffer,
             .src_buffer = slice.buffer,

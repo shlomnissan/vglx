@@ -19,6 +19,10 @@ struct VKFrame {
     VulkanFrame handles;
     VKHostBufferAllocator allocator;
     std::vector<std::shared_ptr<VulkanBuffer>> buffers;
+
+    bool has_uploads {false};
+
+    auto PrepareUploads() -> void;
 };
 
 }
