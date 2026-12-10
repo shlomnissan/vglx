@@ -12,18 +12,15 @@
 
 #include "core/render_lists.hpp"
 
-#include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/driver/vk_types.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
-#include "renderer/vulkan/vk_host_buffer_allocator.hpp"
-#include "renderer/vulkan/vk_transfers.hpp"
+#include "renderer/vulkan/vk_frame.hpp"
 
 #include <array>
 #include <cstdint>
 #include <expected>
-#include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 
 namespace vglx {
 
@@ -72,11 +69,6 @@ public:
     ~Impl();
 
 private:
-    struct FrameResources {
-        VKHostBufferAllocator allocator;
-        std::vector<std::shared_ptr<VulkanBuffer>> buffers;
-    };
-
     Renderer::Parameters params_;
 
     Window::Impl* window_ {nullptr};
@@ -86,14 +78,12 @@ private:
     VulkanDevice device_;
     VulkanSwapchain swapchain_;
     VkExtent2D swapchain_requested_extent_ {};
-    VKTransfers transfers_ {device_};
-    VKGeometryBuffers geometry_buffers_ {device_, transfers_};
+    VKGeometryBuffers geometry_buffers_ {device_};
     VulkanPipeline test_pipeline_;
 
     RenderLists render_lists_;
 
-    std::array<VulkanFrame, kMaxFramesInFlight> frames_;
-    std::array<FrameResources, kMaxFramesInFlight> frame_resources_;
+    std::array<VKFrame, kMaxFramesInFlight> frames_;
 
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;

@@ -34,42 +34,6 @@ auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCo
     }
 }
 
-auto vk_submit_command_buffer(const VulkanParamsSubmitCommandBuffer& params) -> VulkanResult<void> {
-    const auto wait_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = params.wait_semaphore,
-        .stageMask = params.wait_stage
-    };
-
-    const auto signal_info = VkSemaphoreSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = params.signal_semaphore,
-        .stageMask = params.signal_stage
-    };
-
-    const auto command_buffer_info = VkCommandBufferSubmitInfo {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-        .commandBuffer = params.command_buffer
-    };
-
-    const auto submit_info = VkSubmitInfo2 {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .waitSemaphoreInfoCount = wait_info.semaphore ? 1u : 0u,
-        .pWaitSemaphoreInfos = wait_info.semaphore ? &wait_info : nullptr,
-        .commandBufferInfoCount = 1,
-        .pCommandBufferInfos = &command_buffer_info,
-        .signalSemaphoreInfoCount = signal_info.semaphore ? 1u : 0u,
-        .pSignalSemaphoreInfos = signal_info.semaphore ? &signal_info : nullptr
-    };
-
-    const auto result = vkQueueSubmit2(params.queue, 1, &submit_info, params.fence);
-    if (result != VK_SUCCESS) {
-        return vk_error(result, "Failed to submit command buffer");
-    }
-
-    return {};
-}
-
 auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& frame, const VulkanSwapchainImage& image) -> VulkanResult<void> {
     const auto wait_info = VkSemaphoreSubmitInfo {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,

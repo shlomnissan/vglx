@@ -7,11 +7,14 @@
 
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 
+#include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_frame.hpp"
+
 #include <span>
 
 namespace vglx {
 
-auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
     if (attribute.Disposed()) {
         return std::unexpected("Failed to get vertex attribute: buffer attribute is disposed.");
     }
@@ -21,10 +24,10 @@ auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute) -> 
     }
 
     const auto data = std::as_bytes(std::span {attribute.GetData()});
-    return GetBuffer(attribute, attribute.GetVersion(), data, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    return GetBuffer(attribute, attribute.GetVersion(), data, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, frame);
 }
 
-auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
     if (geometry.Disposed()) {
         return std::unexpected("Failed to get index buffer: geometry is disposed.");
     }
@@ -36,28 +39,14 @@ auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry) -> std::expected<std:
         return std::unexpected("Failed to get index buffer: index exceeds the geometry's vertex range.");
     }
 
-    return GetBuffer(geometry, geometry.GetIndexVersion(), std::as_bytes(indices), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    return GetBuffer(geometry, geometry.GetIndexVersion(), std::as_bytes(indices), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, frame);
 }
 
-auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
+auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> std::expected<std::shared_ptr<VulkanBuffer>, std::string> {
     auto it = cache.find(owner.UUID());
-    if (it != cache.end()) {
-        if (it->second.ticket.has_value()) {
-            const auto result = transfers.Check(it->second.ticket.value());
-            if (result.status == TransferStatus::DeviceLost) {
-                return std::unexpected(result.error->message);
-            }
-
-            if (result.status == TransferStatus::Pending) {
-                return nullptr;
-            }
-
-            it->second.ticket.reset();
-        }
-
-        if (it->second.version == version) {
-            return it->second.buffer;
-        }
+    if (it != cache.end() && it->second.version == version) {
+        frame.buffers.emplace_back(it->second.buffer);
+        return it->second.buffer;
     }
 
     auto shared_buffer = std::shared_ptr<VulkanBuffer> {};
@@ -87,18 +76,29 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         };
     }
 
-    const auto result = transfers.Transfer({
-        .data = data,
-        .destination = shared_buffer
-    });
+    auto slices = frame.allocator.Write(device, data);
+    if (!slices.has_value()) {
+        if (slices.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || slices.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            return nullptr;
+        }
 
-    if (result.status == TransferStatus::DeviceLost) {
-        return std::unexpected(result.error->message);
+        return std::unexpected(slices.error().message);
     }
 
-    if (result.status == TransferStatus::Rejected) return nullptr;
+    auto dst_offset = VkDeviceSize {0};
+    for (const auto& slice : slices.value()) {
+        vk_command_copy_buffer({
+            .command_buffer = frame.handles.upload_command_buffer,
+            .src_buffer = slice.buffer,
+            .dst_buffer = shared_buffer->handle,
+            .src_offset = slice.offset,
+            .dst_offset = dst_offset,
+            .size = slice.size
+        });
+        dst_offset += slice.size;
+    }
 
-    auto entry = Entry {.version = version, .buffer = shared_buffer, .ticket = result.ticket};
+    auto entry = Entry {.version = version, .buffer = shared_buffer};
     if (it == cache.end()) {
         RegisterEviction(owner, owner.UUID());
         cache.emplace(owner.UUID(), entry);
@@ -106,7 +106,9 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         it->second = entry;
     }
 
-    return result.status == TransferStatus::Completed ? shared_buffer : nullptr;
+    frame.buffers.emplace_back(shared_buffer);
+
+    return shared_buffer;
 }
 
 auto VKGeometryBuffers::RegisterEviction(Disposable& disposable, const std::string& uuid) -> void {

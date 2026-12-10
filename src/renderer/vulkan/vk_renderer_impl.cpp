@@ -8,12 +8,14 @@
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
 #include "core/window_impl.hpp"
+#include "renderer/vulkan/driver/vk_driver.hpp"
 #include "utilities/logger.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <exception>
 #include <format>
+#include <memory>
 #include <utility>
 
 #include <glslang/Public/ShaderLang.h>
@@ -115,7 +117,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
         auto frame = vk_create_frame(device_);
         if (!frame.has_value()) return fail(frame.error().message);
-        frames_[i] = std::move(frame.value());
+        frames_[i].handles = std::move(frame.value());
     }
 
     auto pipeline = vk_create_pipeline({.device = device_, .color_format = swapchain_.format});
@@ -168,34 +170,32 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     for (auto binding = std::size_t {0}; binding < inputs.size(); ++binding) {
         auto attribute = geometry->GetAttribute(inputs[binding]);
-        auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute);
+        auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute, frames_[current_frame_]);
         if (!buffer.has_value()) {
             return std::unexpected(buffer.error());
         }
 
-        // skip rendering object if attribute buffer is incomplete
+        // skip rendering object if attribute buffer is unavailable
         if (buffer.value() == nullptr) {
             return false;
         }
 
-        frame_resources_[current_frame_].buffers.emplace_back(buffer.value());
         buffers[binding] = buffer.value()->handle;
     }
 
     auto index_count = geometry->GetIndexData().size();
     auto index_buffer = std::shared_ptr<VulkanBuffer> {};
     if (index_count > 0) {
-        const auto indices = geometry_buffers_.GetIndexBuffer(*geometry);
+        const auto indices = geometry_buffers_.GetIndexBuffer(*geometry, frames_[current_frame_]);
         if (!indices.has_value()) {
             return std::unexpected(indices.error());
         }
 
-        // skip rendering object if index buffer is incomplete
+        // skip rendering object if index buffer is unavailable
         if (indices.value() == nullptr) {
             return false;
         }
 
-        frame_resources_[current_frame_].buffers.emplace_back(indices.value());
         index_buffer = indices.value();
     }
 
@@ -234,10 +234,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return {.status = RenderStatus::Fatal, .message = *fatal_error_};
     };
 
-    if (auto result = transfers_.Collect(); !result.has_value()) {
-        return fail(result.error().message);
-    }
-
     const auto framebuffer_extent = VkExtent2D {
         static_cast<uint32_t>(window_->framebuffer_width),
         static_cast<uint32_t>(window_->framebuffer_height)
@@ -252,16 +248,15 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         recreate_swapchain_ = true;
     }
 
-    const auto& frame = frames_[current_frame_];
+    auto& frame = frames_[current_frame_].handles;
 
     auto result = vkWaitForFences(device_.handle, 1, &frame.in_flight, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
         return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
-    auto& frame_resources = frame_resources_[current_frame_];
-    frame_resources.allocator.Reset();
-    frame_resources.buffers.clear();
+    frames_[current_frame_].allocator.Reset();
+    frames_[current_frame_].buffers.clear();
 
     if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
@@ -445,13 +440,12 @@ auto Renderer::Impl::Destroy() -> void {
             std::terminate();
         }
 
-        transfers_.Destroy();
         geometry_buffers_.Destroy();
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
-            vk_destroy_frame(device_, frames_[i]);
-            frame_resources_[i].allocator.Destroy(device_);
-            frame_resources_[i].buffers.clear();
+            vk_destroy_frame(device_, frames_[i].handles);
+            frames_[i].allocator.Destroy(device_);
+            frames_[i].buffers.clear();
         }
     }
 

@@ -7,8 +7,9 @@
 
 #include "renderer/vulkan/vk_host_buffer_allocator.hpp"
 
+#include "renderer/vulkan/driver/vk_driver.hpp"
+
 #include <algorithm>
-#include <cassert>
 
 namespace vglx {
 

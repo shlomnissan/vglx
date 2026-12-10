@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/driver/vk_types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -40,7 +40,7 @@ struct VKHostBufferAllocator {
     VKHostBufferAllocator(VKHostBufferAllocator&&) = delete;
 
     auto operator=(const VKHostBufferAllocator&) -> VKHostBufferAllocator& = delete;
-    auto operator=(VKHostBufferAllocator&&) -> VKHostBufferAllocator&& = delete;
+    auto operator=(VKHostBufferAllocator&&) -> VKHostBufferAllocator& = delete;
 
     auto Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>>;
 
