@@ -32,14 +32,10 @@ public:
 
     auto End(RenderTarget* target) -> void;
 
-    auto Reset() -> void;
-
     ~GLFramebuffers();
 
 private:
     GLTextures& textures_;
-
-    GLuint current_fbo_ {0};
 
     struct GLFramebuffer {
         GLuint fbo;

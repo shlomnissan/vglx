@@ -40,13 +40,9 @@ public:
 
     auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RenderResult;
 
-    auto Clear(RenderTarget* target = nullptr) -> void;
-
     auto SetViewport(const Viewport& viewport) -> void;
 
     auto SetClearColor(const Color& color) -> void;
-
-    auto SetAutoClear(bool auto_clear) -> void;
 
     auto SetToneMapping(ToneMapping tone_mapping) -> void;
 

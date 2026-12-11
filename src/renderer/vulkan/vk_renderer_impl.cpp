@@ -137,8 +137,6 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     return {};
 }
 
-auto Renderer::Impl::Clear(RenderTarget* target) -> void {}
-
 auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t> {
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
@@ -456,8 +454,6 @@ auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}
 auto Renderer::Impl::SetClearColor(const Color& color) -> void {
     params_.clear_color = color;
 }
-
-auto Renderer::Impl::SetAutoClear(bool auto_clear) -> void {}
 
 auto Renderer::Impl::SetToneMapping(ToneMapping tone_mapping) -> void {}
 

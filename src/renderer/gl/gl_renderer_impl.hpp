@@ -67,13 +67,9 @@ public:
 
     auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RenderResult;
 
-    auto Clear(RenderTarget* target = nullptr) -> void;
-
     auto SetViewport(const Viewport& viewport) -> void;
 
     auto SetClearColor(const Color& color) -> void;
-
-    auto SetAutoClear(bool auto_clear) -> void;
 
     auto SetToneMapping(ToneMapping tone_mapping) -> void;
 
@@ -131,8 +127,6 @@ private:
     size_t rendered_objects_per_frame_ {0};
 
     Renderer::ShadowMap shadow_map_ {Renderer::ShadowMap::None};
-
-    bool auto_clear_ {true};
 
     Renderer::ToneMapping tone_mapping_ {Renderer::ToneMapping::None};
 

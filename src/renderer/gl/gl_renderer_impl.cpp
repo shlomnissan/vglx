@@ -51,7 +51,6 @@ Renderer::Impl::Impl(const Renderer::Parameters& params)
     canvas_render_list_(std::make_unique<CanvasRenderList>()),
     depth_material_(DepthMaterial::Create()),
     shadow_map_(params.shadow_map),
-    auto_clear_(params.auto_clear),
     tone_mapping_(params.tone_mapping),
     exposure_(params.exposure)
 {
@@ -729,9 +728,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     use_default_target ? scene_buffer_.Begin() : framebuffers_.Begin(target);
 
-    if (auto_clear_) {
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    }
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     UpdateFrameUniforms();
 
@@ -822,19 +819,6 @@ auto Renderer::Impl::RenderObject2D(Renderable2D* renderable, const Matrix3& pro
     rendered_objects_counter_++;
 }
 
-auto Renderer::Impl::Clear(RenderTarget* target) -> void {
-    const auto use_default_target = target == nullptr;
-    if (use_default_target) {
-        SyncWithWindow();
-    }
-
-    use_default_target ? scene_buffer_.Begin() : framebuffers_.Begin(target);
-
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-    framebuffers_.Reset();
-}
-
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {
     viewport_pinned_ = true;
 
@@ -868,10 +852,6 @@ auto Renderer::Impl::SyncWithWindow() -> void {
 
 auto Renderer::Impl::SetClearColor(const Color& color) -> void {
     state_.SetClearColor(color);
-}
-
-auto Renderer::Impl::SetAutoClear(bool auto_clear) -> void {
-    auto_clear_ = auto_clear;
 }
 
 auto Renderer::Impl::SetToneMapping(ToneMapping tone_mapping) -> void {

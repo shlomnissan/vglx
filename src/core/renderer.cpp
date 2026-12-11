@@ -31,20 +31,12 @@ auto Renderer::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Ren
     return impl_->Render(scene, camera, target);
 }
 
-auto Renderer::Clear(RenderTarget* target) -> void {
-    impl_->Clear(target);
-}
-
 auto Renderer::SetViewport(const Viewport& viewport) -> void {
     impl_->SetViewport(viewport);
 }
 
 auto Renderer::SetClearColor(const Color& color) -> void {
     impl_->SetClearColor(color);
-}
-
-auto Renderer::SetAutoClear(bool auto_clear) -> void {
-    impl_->SetAutoClear(auto_clear);
 }
 
 auto Renderer::SetToneMapping(ToneMapping tone_mapping) -> void {

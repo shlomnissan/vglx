@@ -115,7 +115,6 @@ auto GLFramebuffers::Begin(RenderTarget* target) -> void {
 
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.fbo);
     glViewport(0, 0, target->width, target->height);
-    current_fbo_ = framebuffer.fbo;
 }
 
 auto GLFramebuffers::End(RenderTarget* target) -> void {
@@ -130,12 +129,6 @@ auto GLFramebuffers::End(RenderTarget* target) -> void {
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    current_fbo_ = 0;
-}
-
-auto GLFramebuffers::Reset() -> void {
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    current_fbo_ = 0;
 }
 
 auto GLFramebuffers::DisposeFramebuffer(GLFramebuffer& framebuffer) -> void {

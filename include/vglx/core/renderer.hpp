@@ -84,8 +84,7 @@ public:
     /// @brief Parameters for constructing a @ref Renderer object.
     struct Parameters {
         int sample_count {1}; ///< Antialiasing level (e.g., 4x MSAA).
-        Color clear_color {0x000000u}; ///< Clear color used at the start of a frame.
-        bool auto_clear {true}; ///< Automatic buffer clearing at the start of a frame.
+        Color clear_color {0x000000u}; ///< Clear color used before each render.
         ToneMapping tone_mapping {ToneMapping::None}; ///< Tone mapping operator applied to the final frame.
         float exposure {1.0f}; ///< Exposure scale applied to HDR values before tone mapping.
         ShadowMap shadow_map {ShadowMap::None}; ///< Shadow mapping method applied to the scene.
@@ -176,23 +175,11 @@ public:
      *
      * @param scene Pointer to the scene to render.
      * @param camera Pointer to the active camera.
-     * @param target Pointer to the render target to clear or `nullptr`
+     * @param target Pointer to the render target to draw into or `nullptr`
      * for default framebuffer.
      * @return Frame status and diagnostic details. Successful results have an empty message.
      */
     auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> RenderResult;
-
-    /**
-     * @brief Clears the color and depth buffers of the given target.
-     *
-     * Intended for compositing flows where automatic clearing is disabled
-     * (see @ref SetAutoClear). Call it once at the start of a frame, then
-     * render multiple scenes into the same target.
-     *
-     * @param target Pointer to the render target to clear or `nullptr`
-     * for default framebuffer.
-     */
-    auto Clear(RenderTarget* target = nullptr) -> void;
 
     /**
      * @brief Pins the viewport to an explicit rectangle.
@@ -207,29 +194,15 @@ public:
     auto SetViewport(const Viewport& viewport) -> void;
 
     /**
-     * @brief Sets the clear color for subsequent frames.
+     * @brief Sets the clear color for subsequent renders.
      *
-     * The color is applied at the start of each frame when the framebuffer
-     * is cleared. Typically used to define the background color of the
+     * The color is applied before drawing when the destination is cleared.
+     * Typically used to define the background color of the
      * rendering surface.
      *
      * @param color Clear color in RGB format.
      */
     auto SetClearColor(const Color& color) -> void;
-
-    /**
-     * @brief Sets whether the color and depth buffers are cleared before drawing.
-     *
-     * When enabled (the default), each call to @ref Render clears the color
-     * and depth buffers before drawing. Disable it to composite multiple
-     * scenes into the same frame, such as rendering a screen-space overlay
-     * on top of a previously rendered scene, using @ref Clear to clear
-     * explicitly when needed.
-     *
-     * @param auto_clear Clear the depth and color buffers automatically at the start
-     * of each frame.
-     */
-    auto SetAutoClear(bool auto_clear) -> void;
 
     /**
      * @brief Sets the tone mapping operator for subsequent frames.
