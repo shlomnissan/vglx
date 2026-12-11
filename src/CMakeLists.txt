@@ -82,8 +82,6 @@ set(SOURCE_CODE
 )
 
 set(VULKAN_SOURCES
-    "renderer/shared/shader_compiler.cpp"
-    "renderer/shared/shader_compiler.hpp"
     "renderer/vulkan/driver/vk_buffers.cpp"
     "renderer/vulkan/driver/vk_commands.cpp"
     "renderer/vulkan/driver/vk_device.cpp"
@@ -103,6 +101,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_host_buffer_allocator.hpp"
     "renderer/vulkan/vk_renderer_impl.cpp"
     "renderer/vulkan/vk_renderer_impl.hpp"
+    "renderer/vulkan/vk_shaders.cpp"
+    "renderer/vulkan/vk_shaders.hpp"
     "renderer/vulkan/vk_vma.cpp"
     "renderer/vulkan/vk_volk.cpp"
 )

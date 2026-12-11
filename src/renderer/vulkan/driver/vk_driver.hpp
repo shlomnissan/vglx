@@ -18,6 +18,8 @@
 
 namespace vglx {
 
+enum class ShaderStage;
+
 auto vk_error(VkResult result, std::string_view message) -> std::unexpected<VulkanError>;
 
 auto vk_error(std::string message) -> std::unexpected<VulkanError>;
@@ -37,6 +39,8 @@ auto vk_create_semaphore(const VulkanDevice& device) -> VulkanResult<VkSemaphore
 auto vk_create_fence(const VulkanDevice& device, VkFenceCreateFlags flags = {}) -> VulkanResult<VkFence>;
 
 auto vk_create_frame(const VulkanDevice& device) -> VulkanResult<VulkanFrame>;
+
+auto vk_create_shader_module(const VulkanDevice& device, std::span<uint32_t> source) -> VulkanResult<VkShaderModule>;
 
 auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VulkanPipeline>;
 

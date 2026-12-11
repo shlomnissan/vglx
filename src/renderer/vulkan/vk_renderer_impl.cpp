@@ -120,7 +120,15 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         frames_[i].handles = std::move(frame.value());
     }
 
-    auto pipeline = vk_create_pipeline({.device = device_, .color_format = swapchain_.format});
+    auto program = shaders_.GetProgram({.material = Material::Type::UnlitMaterial});
+    if (!program.has_value()) return fail(program.error().message);
+
+    auto pipeline = vk_create_pipeline({
+        .device = device_,
+        .program = program.value(),
+        .color_format = swapchain_.format
+    });
+
     if (!pipeline.has_value()) return fail(pipeline.error().message);
     test_pipeline_ = pipeline.value();
 
@@ -469,6 +477,7 @@ auto Renderer::Impl::Destroy() -> void {
         }
 
         geometry_buffers_.Destroy();
+        shaders_.Destroy();
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i].handles);

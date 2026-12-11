@@ -7,62 +7,24 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
-#include "renderer/shared/shader_compiler.hpp"
+#include "renderer/vulkan/vk_shaders.hpp"
 
 #include <array>
-#include "renderer/vulkan/shaders/headers/triangle_vert.h"
-#include "renderer/vulkan/shaders/headers/triangle_frag.h"
 
 namespace vglx {
 
-namespace {
-
-auto create_shader_module(const VulkanDevice& device, std::string_view source, ShaderStage stage) -> VulkanResult<VkShaderModule> {
-    auto byte_code = compile_glsl_to_spirv(source, stage);
-    if (!byte_code.has_value()) {
-        return vk_error(byte_code.error());
-    }
-
-    auto create_info = VkShaderModuleCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = byte_code.value().size() * sizeof(uint32_t),
-        .pCode = byte_code.value().data()
-    };
-
-    auto shader_module = VkShaderModule {VK_NULL_HANDLE};
-    auto result = vkCreateShaderModule(device.handle, &create_info, nullptr, &shader_module);
-    if (result != VK_SUCCESS) {
-        return vk_error(result, "Failed to create shader module");
-    }
-
-    return shader_module;
-}
-
-}
-
 auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VulkanPipeline> {
-    auto vertex_shader = create_shader_module(params.device, _SHADER_triangle_vert, ShaderStage::Vertex);
-    if (!vertex_shader.has_value()) {
-        return std::unexpected(vertex_shader.error());
-    }
-
-    auto fragment_shader = create_shader_module(params.device, _SHADER_triangle_frag, ShaderStage::Fragment);
-    if (!fragment_shader.has_value()) {
-        vkDestroyShaderModule(params.device.handle, vertex_shader.value(), nullptr);
-        return std::unexpected(fragment_shader.error());
-    }
-
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = vertex_shader.value(),
+            .module = params.program.vertex.handle,
             .pName = "main"
         },
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = fragment_shader.value(),
+            .module = params.program.fragment.handle,
             .pName = "main"
         }
     };
@@ -175,8 +137,6 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
 
     auto result = vkCreatePipelineLayout(params.device.handle, &layout_create_info, nullptr, &pipeline.layout);
     if (result != VK_SUCCESS) {
-        vkDestroyShaderModule(params.device.handle, vertex_shader.value(), nullptr);
-        vkDestroyShaderModule(params.device.handle, fragment_shader.value(), nullptr);
         return vk_error(result, "Failed to create pipeline layout");
     }
 
@@ -200,9 +160,6 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
     };
 
     result = vkCreateGraphicsPipelines(params.device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline.handle);
-
-    vkDestroyShaderModule(params.device.handle, vertex_shader.value(), nullptr);
-    vkDestroyShaderModule(params.device.handle, fragment_shader.value(), nullptr);
 
     if (result != VK_SUCCESS) {
         vk_destroy_pipeline(params.device, pipeline);

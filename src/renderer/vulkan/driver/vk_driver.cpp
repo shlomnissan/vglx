@@ -7,6 +7,8 @@
 
 #include "vk_driver.hpp"
 
+#include "renderer/vulkan/vk_shaders.hpp"
+
 #include <format>
 #include <utility>
 
@@ -44,6 +46,22 @@ auto vk_error(VkResult result, std::string_view message) -> std::unexpected<Vulk
 
 auto vk_error(std::string message) -> std::unexpected<VulkanError> {
     return std::unexpected(VulkanError {.message = std::move(message)});
+}
+
+auto vk_create_shader_module(const VulkanDevice& device, std::span<uint32_t> source) -> VulkanResult<VkShaderModule> {
+    auto create_info = VkShaderModuleCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = source.size_bytes(),
+        .pCode = source.data()
+    };
+
+    auto shader_module = VkShaderModule {VK_NULL_HANDLE};
+    auto result = vkCreateShaderModule(device.handle, &create_info, nullptr, &shader_module);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to create shader module");
+    }
+
+    return shader_module;
 }
 
 auto vk_create_semaphore(const VulkanDevice& device) -> VulkanResult<VkSemaphore> {

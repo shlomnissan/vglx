@@ -21,6 +21,8 @@ namespace vglx {
 
 constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
+struct VKProgram;
+
 struct VulkanError {
     std::optional<VkResult> result {std::nullopt};
     std::string message;
@@ -121,6 +123,7 @@ struct VulkanParamsCreateSwapchain {
 
 struct VulkanParamsCreatePipeline {
     const VulkanDevice& device;
+    const VKProgram& program;
     VkFormat color_format;
     VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
 };

@@ -13,8 +13,9 @@
 #include "core/render_lists.hpp"
 
 #include "renderer/vulkan/driver/vk_types.hpp"
-#include "renderer/vulkan/vk_geometry_buffers.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
+#include "renderer/vulkan/vk_geometry_buffers.hpp"
+#include "renderer/vulkan/vk_shaders.hpp"
 
 #include <array>
 #include <cstdint>
@@ -75,6 +76,7 @@ private:
     VulkanSwapchain swapchain_;
     VkExtent2D swapchain_requested_extent_ {};
     VKGeometryBuffers geometry_buffers_ {device_};
+    VKShaders shaders_ {device_};
     VulkanPipeline test_pipeline_;
 
     RenderLists render_lists_;

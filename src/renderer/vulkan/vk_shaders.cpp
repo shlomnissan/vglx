@@ -5,14 +5,20 @@
 ===========================================================================
 */
 
-#include "renderer/shared/shader_compiler.hpp"
+#include "renderer/vulkan/vk_shaders.hpp"
 
+#include "renderer/vulkan/driver/vk_driver.hpp"
+
+#include <algorithm>
 #include <format>
 #include <limits>
 
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
 #include <SPIRV/GlslangToSpv.h>
+
+#include "renderer/vulkan/shaders/headers/unlit_material_vert.h"
+#include "renderer/vulkan/shaders/headers/unlit_material_frag.h"
 
 namespace vglx {
 
@@ -26,9 +32,7 @@ struct GlslangProcess {
     }
 };
 
-}
-
-auto compile_glsl_to_spirv(std::string_view source, ShaderStage stage) -> std::expected<std::vector<uint32_t>, std::string> {
+auto compile_glsl_to_spirv(ShaderStage stage, std::string_view source) -> std::expected<std::vector<uint32_t>, std::string> {
     if (source.empty()) {
         return std::unexpected("Failed to compile shader: source is empty");
     }
@@ -75,6 +79,62 @@ auto compile_glsl_to_spirv(std::string_view source, ShaderStage stage) -> std::e
     }
 
     return spirv;
+}
+
+}
+
+auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& properties) -> VulkanResult<std::reference_wrapper<const VKShader>> {
+    auto key = VKShaderKey {stage, properties};
+
+    if (auto it = std::ranges::find(cache, key, &std::pair<VKShaderKey, VKShader>::first); it != cache.end()) {
+        return std::cref(it->second);
+    }
+
+    auto source = stage == ShaderStage::Vertex
+        ? _SHADER_unlit_material_vert
+        : _SHADER_unlit_material_frag;
+
+    auto byte_code = compile_glsl_to_spirv(stage, source);
+    if (!byte_code.has_value()) {
+        return vk_error(byte_code.error());
+    }
+
+    auto shader_module = vk_create_shader_module(device, byte_code.value());
+    if (!shader_module.has_value()) {
+        return std::unexpected(shader_module.error());
+    }
+
+    cache.emplace_back(key, VKShader {.handle = shader_module.value()});
+
+    return std::cref(cache.back().second);
+}
+
+auto VKShaders::GetProgram(const VKShaderProperties& properties) -> VulkanResult<VKProgram> {
+    auto vertex_shader = GetShader(ShaderStage::Vertex, properties);
+    if (!vertex_shader.has_value()) {
+        return std::unexpected(vertex_shader.error());
+    }
+
+    auto fragment_shader = GetShader(ShaderStage::Fragment, properties);
+    if (!fragment_shader.has_value()) {
+        return std::unexpected(fragment_shader.error());
+    }
+
+    return VKProgram {
+        .vertex = vertex_shader->get(),
+        .fragment = fragment_shader->get()
+    };
+}
+
+auto VKShaders::Destroy() -> void {
+    for (const auto& [key, shader] : cache) {
+        vkDestroyShaderModule(device.handle, shader.handle, nullptr);
+    }
+    cache.clear();
+}
+
+VKShaders::~VKShaders() {
+    Destroy();
 }
 
 }
