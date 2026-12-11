@@ -120,7 +120,11 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         frames_[i].handles = std::move(frame.value());
     }
 
-    auto program = shaders_.GetProgram({.material = Material::Type::UnlitMaterial});
+    auto program = shaders_.GetProgram({
+        .material = Material::Type::UnlitMaterial,
+        .use_vertex_color = true
+    });
+
     if (!program.has_value()) return fail(program.error().message);
 
     auto pipeline = vk_create_pipeline({

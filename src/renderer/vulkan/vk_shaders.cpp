@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <format>
 #include <limits>
+#include <string_view>
 
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
@@ -32,7 +33,7 @@ struct GlslangProcess {
     }
 };
 
-auto compile_glsl_to_spirv(ShaderStage stage, std::string_view source) -> std::expected<std::vector<uint32_t>, std::string> {
+auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properties, std::string_view source) -> std::expected<std::vector<uint32_t>, std::string> {
     if (source.empty()) {
         return std::unexpected("Failed to compile shader: source is empty");
     }
@@ -56,10 +57,15 @@ auto compile_glsl_to_spirv(ShaderStage stage, std::string_view source) -> std::e
     auto shader = glslang::TShader {language};
     auto data = source.data();
     auto length = static_cast<int>(source.size());
+
     shader.setStringsWithLengths(&data, &length, 1);
     shader.setEnvInput(glslang::EShSourceGlsl, language, glslang::EShClientVulkan, 100);
     shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_3);
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
+
+    if (properties.use_vertex_color) {
+        shader.setPreamble("#define VERTEX_ATTR_COLOR\n");
+    }
 
     auto messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
     if (!shader.parse(GetDefaultResources(), 450, false, messages)) {
@@ -94,7 +100,7 @@ auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& propertie
         ? _SHADER_unlit_material_vert
         : _SHADER_unlit_material_frag;
 
-    auto byte_code = compile_glsl_to_spirv(stage, source);
+    auto byte_code = compile_glsl_to_spirv(stage, properties, source);
     if (!byte_code.has_value()) {
         return vk_error(byte_code.error());
     }

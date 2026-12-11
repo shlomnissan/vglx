@@ -2,8 +2,16 @@
 
 layout(location = 0) out vec4 o_FragColor;
 
-layout(location = 0) in vec3 v_Color;
+#ifdef VERTEX_ATTR_COLOR
+    layout(location = 0) in vec3 v_Color;
+#endif
 
 void main() {
-    o_FragColor = vec4(v_Color, 1.0);
+    vec3 color = vec3(1.0, 1.0, 1.0);
+
+    #ifdef VERTEX_ATTR_COLOR
+        color *= v_Color;
+    #endif
+
+    o_FragColor = vec4(color, 1.0);
 }

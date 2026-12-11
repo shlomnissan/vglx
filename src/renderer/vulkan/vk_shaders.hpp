@@ -27,6 +27,8 @@ enum class ShaderStage { Vertex, Fragment };
 struct VKShaderProperties {
     Material::Type material;
 
+    bool use_vertex_color {false};
+
     auto operator==(const VKShaderProperties&) const -> bool = default;
 };
 
