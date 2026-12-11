@@ -786,7 +786,9 @@ auto Renderer::Impl::RenderCanvas(Canvas* canvas) -> void {
 
 auto Renderer::Impl::RenderObject2D(Renderable2D* renderable, const Matrix3& projection) -> void {
     const auto texture = renderable->GetTexture();
-    if (texture == nullptr || texture->image == nullptr) return;
+    if (texture == nullptr || texture->GetType() == Texture::Type::CubeTexture) return;
+
+    if (texture->GetType() == Texture::Type::Texture2D && static_cast<Texture2D*>(texture.get())->image == nullptr) return;
 
     const auto geometry = renderable->GetGeometry();
     if (geometry == nullptr) return;
@@ -798,9 +800,11 @@ auto Renderer::Impl::RenderObject2D(Renderable2D* renderable, const Matrix3& pro
 
     constexpr auto texture_unit = 0;
     if (textures_.Bind(texture, texture_unit) == 0u) return;
+    if (texture->format == Texture::Format::R32UI) return;
     if (binding_state_.Bind(*geometry, *program) == 0u) return;
 
     const auto opacity = renderable->GetWorldOpacity();
+    const auto is_srgb = texture->format == Texture::Format::SRGBA8;
     const auto model = renderable->GetCachedWorldTransform() * renderable->GetGeometryTransform();
     const auto texture_transform = renderable->GetTextureTransform();
 
@@ -810,6 +814,7 @@ auto Renderer::Impl::RenderObject2D(Renderable2D* renderable, const Matrix3& pro
     program->SetUniform(Uniform::Opacity, &opacity);
     program->SetUniform(Uniform::TextureMap, &texture_unit);
     program->SetUniform("u_Projection", &projection);
+    program->SetUniform("u_TextureIsSRGB", &is_srgb);
     program->UpdateUniforms();
 
     glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(index_count), GL_UNSIGNED_INT, nullptr);

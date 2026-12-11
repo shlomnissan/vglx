@@ -8,13 +8,15 @@
 #include "vglx/canvas/sprite.hpp"
 
 #include "vglx/geometries/buffer_attribute.hpp"
+#include "vglx/textures/dynamic_texture_2d.hpp"
 #include "vglx/textures/image.hpp"
+#include "vglx/textures/texture_2d.hpp"
 
 #include <utility>
 
 namespace vglx {
 
-Sprite::Sprite(std::shared_ptr<Texture2D> texture) : texture(std::move(texture)) {}
+Sprite::Sprite(std::shared_ptr<Texture> texture) : texture(std::move(texture)) {}
 
 auto Sprite::GetSize() const -> Vector2 {
     return region.has_value() ? region->Size() : TextureSize();
@@ -48,14 +50,21 @@ auto Sprite::GetTextureTransform() const -> Matrix3 {
 }
 
 auto Sprite::TextureSize() const -> Vector2 {
-    if (texture == nullptr || texture->image == nullptr) {
-        return Vector2 {0.0f, 0.0f};
+    if (texture == nullptr) return Vector2 {0.0f, 0.0f};
+
+    if (texture->GetType() == Texture::Type::DynamicTexture2D) {
+        const auto tex = static_cast<DynamicTexture2D*>(texture.get());
+        return Vector2 {static_cast<float>(tex->width), static_cast<float>(tex->height)};
     }
 
-    return Vector2 {
-        static_cast<float>(texture->image->width),
-        static_cast<float>(texture->image->height)
-    };
+    if (texture->GetType() == Texture::Type::Texture2D) {
+        const auto tex = static_cast<Texture2D*>(texture.get());
+        if (tex->image != nullptr) {
+            return Vector2 {static_cast<float>(tex->image->width), static_cast<float>(tex->image->height)};
+        }
+    }
+
+    return Vector2 {0.0f, 0.0f};
 }
 
 auto Sprite::SharedGeometry() -> std::shared_ptr<Geometry>& {

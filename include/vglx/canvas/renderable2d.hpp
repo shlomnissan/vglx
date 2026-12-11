@@ -14,7 +14,7 @@
 #include "vglx/math/color.hpp"
 #include "vglx/math/matrix3.hpp"
 #include "vglx/math/vector2.hpp"
-#include "vglx/textures/texture_2d.hpp"
+#include "vglx/textures/texture.hpp"
 
 #include <memory>
 
@@ -72,7 +72,7 @@ public:
      * @brief Returns the texture sampled by the geometry or `nullptr` when there's
      * nothing to draw.
      */
-    [[nodiscard]] virtual auto GetTexture() const -> std::shared_ptr<Texture2D> = 0;
+    [[nodiscard]] virtual auto GetTexture() const -> std::shared_ptr<Texture> = 0;
 
     /**
      * @brief Returns the transform that maps geometry vertices into node space.

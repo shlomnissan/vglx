@@ -163,7 +163,7 @@ public:
     /**
      * @brief Returns the font's atlas page or `nullptr` without a font.
      */
-    [[nodiscard]] auto GetTexture() const -> std::shared_ptr<Texture2D> override {
+    [[nodiscard]] auto GetTexture() const -> std::shared_ptr<Texture> override {
         return font_ != nullptr ? font_->page : nullptr;
     }
 

@@ -14,7 +14,7 @@
 #include "vglx/math/matrix3.hpp"
 #include "vglx/math/rect.hpp"
 #include "vglx/math/vector2.hpp"
-#include "vglx/textures/texture_2d.hpp"
+#include "vglx/textures/texture.hpp"
 
 #include <memory>
 #include <optional>
@@ -24,16 +24,11 @@ namespace vglx {
 /**
  * @brief Textured quad drawn in canvas space.
  *
- * Sprite draws a @ref Texture2D or a rectangular @ref region of it at the
- * node's position. The sprite's size in canvas units matches the texture or
- * region size in pixels so a sprite draws at its natural size until scaled
- * through @ref transform. The @ref Renderable2D::anchor "anchor" selects
- * which point of the quad sits at the node's position. The default is the
- * top-left corner.
- *
- * Sprites are composited after tone mapping in display space. Load their
- * textures with @ref Texture::ColorSpace "ColorSpace::Linear" so the pixel
- * values are used as authored.
+ * Sprite draws a 2D texture, or a rectangular @ref region of it, at the node's
+ * position. Its size in canvas units matches the texture or region size in
+ * pixels so it draws at its natural size until scaled through @ref transform.
+ * The @ref Renderable2D::anchor "anchor" selects which point of the quad sits
+ * at the node's position. The default is the top-left corner.
  *
  * @code
  * using enum vglx::Texture::ColorSpace;
@@ -49,8 +44,8 @@ namespace vglx {
  */
 class VGLX_EXPORT Sprite : public Renderable2D {
 public:
-    /// @brief Texture drawn by the sprite. A null texture draws nothing.
-    std::shared_ptr<Texture2D> texture;
+    /// @brief Texture2D or DynamicTexture2D drawn by the sprite. A null texture draws nothing.
+    std::shared_ptr<Texture> texture;
 
     /**
      * @brief Optional sub-region of the texture to draw in pixels.
@@ -66,14 +61,14 @@ public:
      *
      * @param texture Texture to draw or `nullptr` to assign one later.
      */
-    explicit Sprite(std::shared_ptr<Texture2D> texture);
+    explicit Sprite(std::shared_ptr<Texture> texture);
 
     /**
      * @brief Creates an instance of @ref Sprite.
      *
      * @param texture Texture to draw or `nullptr` to assign one later.
      */
-    [[nodiscard]] static auto Create(std::shared_ptr<Texture2D> texture) -> std::unique_ptr<Sprite> {
+    [[nodiscard]] static auto Create(std::shared_ptr<Texture> texture) -> std::unique_ptr<Sprite> {
         return std::make_unique<Sprite>(std::move(texture));
     }
 
@@ -102,7 +97,7 @@ public:
     /**
      * @brief Returns the sprite's @ref texture.
      */
-    [[nodiscard]] auto GetTexture() const -> std::shared_ptr<Texture2D> override {
+    [[nodiscard]] auto GetTexture() const -> std::shared_ptr<Texture> override {
         return texture;
     }
 

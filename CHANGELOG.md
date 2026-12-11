@@ -10,14 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - `Window::VSync()` returns the vertical sync setting
 - Vendored glslang for runtime GLSL compilation in the Vulkan backend.
+- `Sprite` support for `DynamicTexture2D`
 
 ### Changed
 
 - `Renderer::Render()` now returns `RenderResult` with a status and diagnostic message.
+- `Renderable2D::GetTexture()` now returns `std::shared_ptr<Texture>` instead of `std::shared_ptr<Texture2D>` (breaking)
 
 ### Fixed
 
 - Correct alpha accumulation for normal and additive blending
+- Correct canvas colors when sampling sRGB textures
 
 ## [0.4.0] - 2026-10-02
 
