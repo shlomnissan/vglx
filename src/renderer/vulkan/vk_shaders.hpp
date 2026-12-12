@@ -39,8 +39,16 @@ struct VKShaderKey {
     auto operator==(const VKShaderKey&) const -> bool = default;
 };
 
+struct VKShaderVertexAttribute {
+    enum Type { Float, Vector2, Vector3, Vector4, Matrix3, Matrix4 };
+    std::string name;
+    uint32_t location;
+    Type type;
+};
+
 struct VKShader {
     VkShaderModule handle {VK_NULL_HANDLE};
+    std::vector<VKShaderVertexAttribute> vertex_attributes;
 };
 
 struct VKProgram {

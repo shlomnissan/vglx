@@ -17,9 +17,10 @@ if (VGLX_EXPERIMENTAL_VULKAN)
     endfunction()
 
     vglx_add_glslang()
+    add_subdirectory("spirv-reflect")
 
     if (VGLX_INSTALL AND NOT BUILD_SHARED_LIBS)
-        install(TARGETS glslang glslang-default-resource-limits EXPORT vglx
+        install(TARGETS glslang glslang-default-resource-limits spirv-reflect EXPORT vglx
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}/$<CONFIG>
         )
     endif()

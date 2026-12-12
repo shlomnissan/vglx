@@ -69,6 +69,17 @@ Collection of single-file libraries used in VGLX components.
   * License: MIT
 
 
+## spirv-reflect
+
+- Upstream: https://github.com/KhronosGroup/SPIRV-Reflect
+- Version: `vulkan-sdk-1.4.357.0`
+- License: Apache-2.0 (`LICENSE`), MIT for the bundled SPIR-V header (`include/LICENSE`)
+
+The Vulkan backend links the `spirv-reflect` static library to read vertex inputs
+from compiled SPIR-V. The two library source files and their required `spirv.h`
+are vendored.
+
+
 ## vma
 
 - Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
