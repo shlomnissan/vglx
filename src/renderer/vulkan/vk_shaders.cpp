@@ -90,8 +90,8 @@ auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properti
     return spirv;
 }
 
-auto vertex_attribute_type(const SpvReflectInterfaceVariable& input) -> std::optional<VKShaderVertexAttribute::Type> {
-    using Type = VKShaderVertexAttribute::Type;
+auto vertex_attribute_format(const SpvReflectInterfaceVariable& input) -> std::optional<BufferAttribute::Format> {
+    using enum BufferAttribute::Format;
 
     const auto& type = *input.type_description;
     if (!(type.type_flags & SPV_REFLECT_TYPE_FLAG_FLOAT) || input.numeric.scalar.width != 32) {
@@ -99,20 +99,17 @@ auto vertex_attribute_type(const SpvReflectInterfaceVariable& input) -> std::opt
     }
 
     switch (type.op) {
-        case SpvOpTypeFloat: return Type::Float;
+        case SpvOpTypeFloat: return Float32x1;
         case SpvOpTypeVector:
             switch (input.numeric.vector.component_count) {
-                case 2: return Type::Vector2;
-                case 3: return Type::Vector3;
-                case 4: return Type::Vector4;
+                case 2: return Float32x2;
+                case 3: return Float32x3;
+                case 4: return Float32x4;
             }
             break;
         case SpvOpTypeMatrix:
-            if (input.numeric.matrix.column_count == 3 && input.numeric.matrix.row_count == 3) {
-                return Type::Matrix3;
-            }
             if (input.numeric.matrix.column_count == 4 && input.numeric.matrix.row_count == 4) {
-                return Type::Matrix4;
+                return Float32x16;
             }
             break;
         default: break;
@@ -158,12 +155,12 @@ auto reflect_vertex_input(std::span<const uint32_t> byte_code, VKShader& shader)
             return fail(std::format("vertex input {} unsupported component {}", input->name, input->component));
         }
 
-        const auto type = vertex_attribute_type(*input);
-        if (!type.has_value()) {
+        const auto format = vertex_attribute_format(*input);
+        if (!format.has_value()) {
             return fail(std::format("vertex input '{}' at location {} has an unsupported type", input->name, input->location));
         }
 
-        attributes.push_back({.name = input->name, .location = input->location, .type = *type});
+        attributes.push_back({.name = input->name, .location = input->location, .format = *format});
     }
 
     std::ranges::sort(attributes, {}, &VKShaderVertexAttribute::location);

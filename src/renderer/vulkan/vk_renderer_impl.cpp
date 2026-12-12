@@ -17,6 +17,7 @@
 #include <format>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <glslang/Public/ShaderLang.h>
 #include <vulkan/vk_enum_string_helper.h>
@@ -120,22 +121,6 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         frames_[i].handles = std::move(frame.value());
     }
 
-    auto program = shaders_.GetProgram({
-        .material = Material::Type::UnlitMaterial,
-        .use_vertex_color = true
-    });
-
-    if (!program.has_value()) return fail(program.error().message);
-
-    auto pipeline = vk_create_pipeline({
-        .device = device_,
-        .program = program.value(),
-        .color_format = swapchain_.format
-    });
-
-    if (!pipeline.has_value()) return fail(pipeline.error().message);
-    test_pipeline_ = pipeline.value();
-
     window_ = &window;
 
     limits_ = get_limits(device_);
@@ -155,7 +140,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
     render_lists_.ProcessScene(scene, camera);
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, test_pipeline_.handle);
+    frames_[current_frame_].pipelines.reserve(render_lists_.Opaque().size());
 
     auto drawn = std::size_t {0};
     for (auto* renderable : render_lists_.Opaque()) {
@@ -175,25 +160,42 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 }
 
 auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> VulkanResult<bool> {
+    auto& frame = frames_[current_frame_];
     const auto geometry = renderable.GetGeometry();
 
-    auto inputs = std::array {BufferAttribute::kPosition, BufferAttribute::kColor};
-    auto buffers = std::array<VkBuffer, inputs.size()> {};
+    auto program = shaders_.GetProgram({
+        .material = Material::Type::UnlitMaterial,
+        .use_vertex_color = true
+    });
 
-    for (auto binding = std::size_t {0}; binding < inputs.size(); ++binding) {
-        auto attribute = geometry->GetAttribute(inputs[binding]);
+    if (!program.has_value()) return std::unexpected(program.error());
+
+    const auto& attrs = program.value().vertex.vertex_attributes;
+
+    auto buffers = std::vector<VkBuffer>(attrs.size());
+    for (auto i = std::size_t {0}; i < attrs.size(); ++i) {
+        auto attribute = geometry->GetAttribute(attrs[i].name);
         if (attribute == nullptr) {
             Logger::LogOnce(
                 LogLevel::Error,
                 "Skipped rendering {}. Missing vertex attribute {}",
                 renderable.DisplayName(),
-                inputs[binding]
+                attrs[i].name
             );
-
             return false;
         }
 
-        auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute, frames_[current_frame_]);
+        if (attribute->format != attrs[i].format) {
+            Logger::LogOnce(
+                LogLevel::Error,
+                "Skipped rendering {}. Incompatible format for vertex attribute {}",
+                renderable.DisplayName(),
+                attrs[i].name
+            );
+            return false;
+        }
+
+        auto buffer = geometry_buffers_.GetVertexAttributeBuffer(*attribute, frame);
         if (!buffer.has_value()) {
             return std::unexpected(buffer.error());
         }
@@ -203,13 +205,13 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return false;
         }
 
-        buffers[binding] = buffer.value()->handle;
+        buffers[i] = buffer.value()->handle;
     }
 
     auto index_count = geometry->GetIndexData().size();
     auto index_buffer = std::shared_ptr<VulkanBuffer> {};
     if (index_count > 0) {
-        const auto indices = geometry_buffers_.GetIndexBuffer(*geometry, frames_[current_frame_]);
+        const auto indices = geometry_buffers_.GetIndexBuffer(*geometry, frame);
         if (!indices.has_value()) {
             return std::unexpected(indices.error());
         }
@@ -222,7 +224,18 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
-    const auto offsets = std::array<VkDeviceSize, inputs.size()> {};
+    auto pipeline = vk_create_pipeline({
+        .device = device_,
+        .program = program.value(),
+        .color_format = swapchain_.format
+    });
+
+    if (!pipeline.has_value()) return std::unexpected(pipeline.error());
+
+    frame.pipelines.push_back(pipeline.value());
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->handle);
+
+    const auto offsets = std::vector<VkDeviceSize>(attrs.size());
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
 
     if (index_buffer != nullptr) {
@@ -280,6 +293,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     frames_[current_frame_].allocator.Reset();
     frames_[current_frame_].buffers.clear();
+    frames_[current_frame_].DestroyPipelines(device_);
     frames_[current_frame_].has_uploads = false;
 
     if (recreate_swapchain_) {
@@ -487,11 +501,9 @@ auto Renderer::Impl::Destroy() -> void {
             vk_destroy_frame(device_, frames_[i].handles);
             frames_[i].allocator.Destroy(device_);
             frames_[i].buffers.clear();
+            frames_[i].DestroyPipelines(device_);
         }
     }
-
-    // TEST PASS
-    vk_destroy_pipeline(device_, test_pipeline_);
 
     if (swapchain_.handle != VK_NULL_HANDLE) {
         vk_destroy_swapchain(device_, swapchain_);

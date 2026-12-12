@@ -9,6 +9,7 @@
 
 #include "renderer/vulkan/driver/vk_types.hpp"
 
+#include "vglx/geometries/buffer_attribute.hpp"
 #include "vglx/materials/material.hpp"
 
 #include <cstdint>
@@ -40,10 +41,9 @@ struct VKShaderKey {
 };
 
 struct VKShaderVertexAttribute {
-    enum Type { Float, Vector2, Vector3, Vector4, Matrix3, Matrix4 };
     std::string name;
     uint32_t location;
-    Type type;
+    BufferAttribute::Format format;
 };
 
 struct VKShader {

@@ -77,7 +77,6 @@ private:
     VkExtent2D swapchain_requested_extent_ {};
     VKGeometryBuffers geometry_buffers_ {device_};
     VKShaders shaders_ {device_};
-    VulkanPipeline test_pipeline_;
 
     RenderLists render_lists_;
 

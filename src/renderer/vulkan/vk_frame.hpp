@@ -19,10 +19,13 @@ struct VKFrame {
     VulkanFrame handles;
     VKHostBufferAllocator allocator;
     std::vector<std::shared_ptr<VulkanBuffer>> buffers;
+    std::vector<VulkanPipeline> pipelines;
 
     bool has_uploads {false};
 
     auto PrepareUploads() -> void;
+
+    auto DestroyPipelines(const VulkanDevice& device) -> void;
 };
 
 }
