@@ -8,6 +8,7 @@
 #include "renderer/vulkan/vk_shaders.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "utilities/assert.hpp"
 
 #include <algorithm>
 #include <format>
@@ -169,6 +170,49 @@ auto reflect_vertex_input(std::span<const uint32_t> byte_code, VKShader& shader)
     return {};
 }
 
+struct VertexInputFormat {
+    VkFormat format;
+    uint32_t column_size;
+    uint32_t column_count {1};
+};
+
+auto get_vertex_input_format(BufferAttribute::Format format) -> VertexInputFormat {
+    using enum BufferAttribute::Format;
+    switch (format) {
+        case Float32x1: return {VK_FORMAT_R32_SFLOAT, sizeof(float)};
+        case Float32x2: return {VK_FORMAT_R32G32_SFLOAT, 2 * sizeof(float)};
+        case Float32x3: return {VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)};
+        case Float32x4: return {VK_FORMAT_R32G32B32A32_SFLOAT, 4 * sizeof(float)};
+        case Float32x16: return {VK_FORMAT_R32G32B32A32_SFLOAT, 4 * sizeof(float), 4};
+        default: VGLX_UNREACHABLE();
+    }
+}
+
+auto generate_vertex_input_descriptions(VKShader& shader) -> void {
+    shader.vertex_bindings.reserve(shader.vertex_attributes.size());
+    shader.vertex_descriptions.reserve(shader.vertex_attributes.size());
+
+    for (const auto& attribute : shader.vertex_attributes) {
+        const auto binding = static_cast<uint32_t>(shader.vertex_bindings.size());
+        const auto [format, column_size, column_count] = get_vertex_input_format(attribute.format);
+
+        shader.vertex_bindings.push_back({
+            .binding = binding,
+            .stride = column_size * column_count,
+            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+        });
+
+        for (auto column = uint32_t {0}; column < column_count; ++column) {
+            shader.vertex_descriptions.push_back({
+                .location = attribute.location + column,
+                .binding = binding,
+                .format = format,
+                .offset = column * column_size
+            });
+        }
+    }
+}
+
 }
 
 auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& properties) -> VulkanResult<std::reference_wrapper<const VKShader>> {
@@ -191,6 +235,7 @@ auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& propertie
     if (stage == ShaderStage::Vertex) {
         auto result = reflect_vertex_input(byte_code.value(), shader);
         if (!result.has_value()) return vk_error(result.error());
+        generate_vertex_input_descriptions(shader);
     }
 
     auto handle = vk_create_shader_module(device, byte_code.value());

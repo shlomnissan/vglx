@@ -29,33 +29,8 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         }
     };
 
-    auto vertex_input_bindings = std::array {
-        VkVertexInputBindingDescription {
-            .binding = 0u,
-            .stride = 3 * sizeof(float),
-            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
-        },
-        VkVertexInputBindingDescription {
-            .binding = 1u,
-            .stride = 3 * sizeof(float),
-            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
-        }
-    };
-
-    auto vertex_input_attributes = std::array {
-        VkVertexInputAttributeDescription {
-            .location = 0u,
-            .binding = 0u,
-            .format = VK_FORMAT_R32G32B32_SFLOAT,
-            .offset = 0u
-        },
-        VkVertexInputAttributeDescription {
-            .location = 1u,
-            .binding = 1u,
-            .format = VK_FORMAT_R32G32B32_SFLOAT,
-            .offset = 0u
-        }
-    };
+    const auto& vertex_input_bindings = params.program.vertex.vertex_bindings;
+    const auto& vertex_input_attributes = params.program.vertex.vertex_descriptions;
 
     auto vertex_input = VkPipelineVertexInputStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,

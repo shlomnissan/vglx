@@ -49,6 +49,8 @@ struct VKShaderVertexAttribute {
 struct VKShader {
     VkShaderModule handle {VK_NULL_HANDLE};
     std::vector<VKShaderVertexAttribute> vertex_attributes;
+    std::vector<VkVertexInputBindingDescription> vertex_bindings;
+    std::vector<VkVertexInputAttributeDescription> vertex_descriptions;
 };
 
 struct VKProgram {
