@@ -7,9 +7,11 @@
 
 #pragma once
 
+#include "renderer/vulkan/driver/vk_types.hpp"
 #include "renderer/vulkan/vk_shaders.hpp"
 
 #include <deque>
+#include <vector>
 
 namespace vglx {
 
@@ -22,12 +24,16 @@ struct VKProgramKey {
 
 struct VKProgram {
     VKProgramKey shaders;
+
+    std::vector<VkDescriptorSetLayout> set_layouts {};
 };
 
 struct VKPrograms {
+    const VulkanDevice& device;
+
     std::deque<VKProgram> cache {};
 
-    VKPrograms() = default;
+    explicit VKPrograms(const VulkanDevice& device) : device(device) {}
 
     VKPrograms(const VKPrograms&) = delete;
     VKPrograms(VKPrograms&&) = delete;
@@ -35,9 +41,11 @@ struct VKPrograms {
     auto operator=(const VKPrograms&) -> VKPrograms& = delete;
     auto operator=(VKPrograms&&) -> VKPrograms& = delete;
 
-    auto GetProgram(const VKShader& vertex, const VKShader& fragment) -> const VKProgram&;
+    auto GetProgram(const VKShader& vertex, const VKShader& fragment) -> VulkanResult<const VKProgram*>;
 
     auto Destroy() -> void;
+
+    ~VKPrograms();
 };
 
 }

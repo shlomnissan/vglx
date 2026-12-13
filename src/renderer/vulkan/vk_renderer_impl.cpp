@@ -172,7 +172,9 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, shader_properties);
     if (!fragment_shader.has_value()) return std::unexpected(fragment_shader.error());
 
-    const auto& program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
+    auto program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
+    if (!program.has_value()) return std::unexpected(program.error());
+
     const auto& attrs = vertex_shader->get().vertex_attributes;
 
     auto buffers = std::vector<VkBuffer>(attrs.size());
@@ -228,7 +230,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     auto pipeline = pipelines_.GetPipeline({
-        .program = &program,
+        .program = program.value(),
         .color_format = swapchain_.format
     });
 

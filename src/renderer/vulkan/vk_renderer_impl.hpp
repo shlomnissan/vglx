@@ -79,7 +79,7 @@ private:
     VkExtent2D swapchain_requested_extent_ {};
     VKGeometryBuffers geometry_buffers_ {device_};
     VKShaders shaders_ {device_};
-    VKPrograms programs_;
+    VKPrograms programs_ {device_};
     VKPipelines pipelines_ {device_};
 
     RenderLists render_lists_;

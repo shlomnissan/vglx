@@ -84,6 +84,7 @@ set(SOURCE_CODE
 set(VULKAN_SOURCES
     "renderer/vulkan/driver/vk_buffers.cpp"
     "renderer/vulkan/driver/vk_commands.cpp"
+    "renderer/vulkan/driver/vk_descriptors.cpp"
     "renderer/vulkan/driver/vk_device.cpp"
     "renderer/vulkan/driver/vk_driver.cpp"
     "renderer/vulkan/driver/vk_driver.hpp"
