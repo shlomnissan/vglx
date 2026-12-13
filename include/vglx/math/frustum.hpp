@@ -51,6 +51,8 @@ public:
      * @brief Updates the frustum from a view–projection matrix.
      *
      * Extracts the six planes from the matrix and normalizes them.
+     * The matrix must use the build's normalized depth range, [0, 1] by
+     * default or [-1, 1] with VGLX_DEPTH_NEGATIVE_ONE_TO_ONE.
      *
      * @param view_proj View–projection matrix.
      */
@@ -79,11 +81,19 @@ public:
             view_proj(3, 2) - view_proj(1, 2)
         }, view_proj(3, 3) - view_proj(1, 3)};
 
+#ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
         planes_[4] = Plane {{
             view_proj(3, 0) + view_proj(2, 0),
             view_proj(3, 1) + view_proj(2, 1),
             view_proj(3, 2) + view_proj(2, 2)
         }, view_proj(3, 3) + view_proj(2, 3)};
+#else
+        planes_[4] = Plane {{
+            view_proj(2, 0),
+            view_proj(2, 1),
+            view_proj(2, 2)
+        }, view_proj(2, 3)};
+#endif
 
         planes_[5] = Plane {{
             view_proj(3, 0) - view_proj(2, 0),

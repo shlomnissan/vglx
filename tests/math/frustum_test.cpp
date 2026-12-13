@@ -19,17 +19,64 @@ protected:
     static constexpr vglx::Matrix4 perspective_projection = {
         1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f,
+#ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
         0.0f, 0.0f, -1.02020204f, -2.02020192f,
+#else
+        0.0f, 0.0f, -1.01010101f, -1.01010101f,
+#endif
         0.0f, 0.0f, -1.0f, 0.0f
     };
 
     static constexpr vglx::Matrix4 orthographic_projection = {
         1.0f,  0.0f, 0.0f, -0.0f,
         0.0f,  1.0f, 0.0f, 0.0f,
+#ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
         0.0f,  0.0f, -0.0202020f, -1.02020204f,
+#else
+        0.0f,  0.0f, -0.0101010f, -0.0101010f,
+#endif
        -0.0f, -0.0f, 0.0f, 1.0f
     };
+
+    static auto CheckCameraDepth(vglx::Camera& camera, float near, float far) -> void {
+        const auto near_clip = camera.projection_matrix * vglx::Vector4 {0.0f, 0.0f, -near, 1.0f};
+        const auto far_clip = camera.projection_matrix * vglx::Vector4 {0.0f, 0.0f, -far, 1.0f};
+#ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
+        EXPECT_NEAR(near_clip.z / near_clip.w, -1.0f, 1e-6f);
+#else
+        EXPECT_NEAR(near_clip.z / near_clip.w, 0.0f, 1e-6f);
+#endif
+        EXPECT_NEAR(far_clip.z / far_clip.w, 1.0f, 1e-6f);
+
+        const auto frustum = camera.GetFrustum();
+        EXPECT_FALSE(frustum.ContainsPoint({0.0f, 0.0f, -near + 0.01f}));
+        EXPECT_TRUE(frustum.ContainsPoint({0.0f, 0.0f, -near - 0.01f}));
+        EXPECT_TRUE(frustum.ContainsPoint({0.0f, 0.0f, -far + 0.01f}));
+        EXPECT_FALSE(frustum.ContainsPoint({0.0f, 0.0f, -far - 0.01f}));
+    }
 };
+
+#pragma endregion
+
+#pragma region Camera Depth
+
+TEST_F(FrustumTest, PerspectiveCameraDepth) {
+    auto camera = vglx::PerspectiveCamera {{.near = 1.0f, .far = 100.0f}};
+    CheckCameraDepth(camera, 1.0f, 100.0f);
+
+    camera.SetLens(vglx::math::DegToRad(45.0f), 0.5f, 20.0f);
+    camera.Resize(800, 600);
+    CheckCameraDepth(camera, 0.5f, 20.0f);
+}
+
+TEST_F(FrustumTest, OrthographicCameraDepth) {
+    auto camera = vglx::OrthographicCamera {{.near = 1.0f, .far = 100.0f}};
+    CheckCameraDepth(camera, 1.0f, 100.0f);
+
+    camera.SetLens({.near = 0.5f, .far = 20.0f});
+    camera.Resize(800, 600);
+    CheckCameraDepth(camera, 0.5f, 20.0f);
+}
 
 #pragma endregion
 

@@ -12,14 +12,24 @@ namespace vglx {
 namespace {
 
 auto make_orthographic_proj(const OrthographicCamera::Parameters& params) {
+    const auto depth_range = params.far - params.near;
+
+#ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
+    const auto z_scale = -2.0f / depth_range;
+    const auto z_offset = -(params.far + params.near) / depth_range;
+#else
+    const auto z_scale = -1.0f / depth_range;
+    const auto z_offset = -params.near / depth_range;
+#endif
+
     auto mat = Matrix4 {0.0f};
     mat[0] = {2.0f / (params.right - params.left), 0.0f, 0.0f, 0.0f};
     mat[1] = {0.0f, 2.0f / (params.top - params.bottom), 0.0f, 0.0f};
-    mat[2] = {0.0f, 0.0f, -2.0f / (params.far - params.near), 0.0f};
+    mat[2] = {0.0f, 0.0f, z_scale, 0.0f};
     mat[3] = {
         -(params.right + params.left) / (params.right - params.left),
         -(params.top + params.bottom) / (params.top - params.bottom),
-        -(params.far + params.near) / (params.far - params.near),
+        z_offset,
         1.0f
     };
     return mat;

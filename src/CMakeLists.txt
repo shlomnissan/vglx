@@ -326,6 +326,7 @@ else()
     target_sources(${PROJECT_NAME} PRIVATE ${GL_SOURCES})
     target_link_libraries(${PROJECT_NAME} PRIVATE glad glfw)
     target_compile_definitions(${PROJECT_NAME} PRIVATE VGLX_RENDERER_OPENGL)
+    target_compile_definitions(${PROJECT_NAME} PUBLIC VGLX_DEPTH_NEGATIVE_ONE_TO_ONE)
 endif()
 
 if (VGLX_BUILD_IMGUI)
