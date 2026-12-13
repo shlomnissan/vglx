@@ -54,8 +54,10 @@ struct VKShader {
 };
 
 struct VKProgram {
-    const VKShader& vertex;
-    const VKShader& fragment;
+    const VKShader* vertex;
+    const VKShader* fragment;
+
+    auto operator==(const VKProgram&) const -> bool = default;
 };
 
 struct VKShaders {

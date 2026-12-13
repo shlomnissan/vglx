@@ -140,8 +140,6 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
     render_lists_.ProcessScene(scene, camera);
 
-    frames_[current_frame_].pipelines.reserve(render_lists_.Opaque().size());
-
     auto drawn = std::size_t {0};
     for (auto* renderable : render_lists_.Opaque()) {
         auto result = RenderObject(cmd, *renderable);
@@ -170,7 +168,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     if (!program.has_value()) return std::unexpected(program.error());
 
-    const auto& attrs = program.value().vertex.vertex_attributes;
+    const auto& attrs = program->vertex->vertex_attributes;
 
     auto buffers = std::vector<VkBuffer>(attrs.size());
     for (auto i = std::size_t {0}; i < attrs.size(); ++i) {
@@ -224,15 +222,15 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
-    auto pipeline = vk_create_pipeline({
-        .device = device_,
+    auto pipeline = pipelines_.GetPipeline({
         .program = program.value(),
         .color_format = swapchain_.format
     });
 
-    if (!pipeline.has_value()) return std::unexpected(pipeline.error());
+    if (!pipeline.has_value()) {
+        return std::unexpected(pipeline.error());
+    }
 
-    frame.pipelines.push_back(pipeline.value());
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->handle);
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
@@ -293,7 +291,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     frames_[current_frame_].allocator.Reset();
     frames_[current_frame_].buffers.clear();
-    frames_[current_frame_].DestroyPipelines(device_);
     frames_[current_frame_].has_uploads = false;
 
     if (recreate_swapchain_) {
@@ -495,13 +492,13 @@ auto Renderer::Impl::Destroy() -> void {
         }
 
         geometry_buffers_.Destroy();
+        pipelines_.Destroy();
         shaders_.Destroy();
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i].handles);
             frames_[i].allocator.Destroy(device_);
             frames_[i].buffers.clear();
-            frames_[i].DestroyPipelines(device_);
         }
     }
 

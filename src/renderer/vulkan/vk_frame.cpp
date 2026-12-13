@@ -32,11 +32,4 @@ auto VKFrame::PrepareUploads() -> void {
     has_uploads = true;
 }
 
-auto VKFrame::DestroyPipelines(const VulkanDevice& device) -> void {
-    for (auto& pipeline : pipelines) {
-        vk_destroy_pipeline(device, pipeline);
-    }
-    pipelines.clear();
-}
-
 }

@@ -261,8 +261,8 @@ auto VKShaders::GetProgram(const VKShaderProperties& properties) -> VulkanResult
     }
 
     return VKProgram {
-        .vertex = vertex_shader->get(),
-        .fragment = fragment_shader->get()
+        .vertex = &vertex_shader->get(),
+        .fragment = &fragment_shader->get()
     };
 }
 
