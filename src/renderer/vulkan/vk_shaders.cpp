@@ -276,23 +276,6 @@ auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& propertie
     return std::cref(cache.back().second);
 }
 
-auto VKShaders::GetProgram(const VKShaderProperties& properties) -> VulkanResult<VKProgram> {
-    auto vertex_shader = GetShader(ShaderStage::Vertex, properties);
-    if (!vertex_shader.has_value()) {
-        return std::unexpected(vertex_shader.error());
-    }
-
-    auto fragment_shader = GetShader(ShaderStage::Fragment, properties);
-    if (!fragment_shader.has_value()) {
-        return std::unexpected(fragment_shader.error());
-    }
-
-    return VKProgram {
-        .vertex = &vertex_shader->get(),
-        .fragment = &fragment_shader->get()
-    };
-}
-
 auto VKShaders::Destroy() -> void {
     for (const auto& [key, shader] : cache) {
         vkDestroyShaderModule(device.handle, shader.handle, nullptr);

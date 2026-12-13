@@ -7,7 +7,7 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
-#include "renderer/vulkan/vk_shaders.hpp"
+#include "renderer/vulkan/vk_programs.hpp"
 
 #include <array>
 
@@ -18,19 +18,19 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = params.program.vertex->handle,
+            .module = params.program.shaders.vertex->handle,
             .pName = "main"
         },
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = params.program.fragment->handle,
+            .module = params.program.shaders.fragment->handle,
             .pName = "main"
         }
     };
 
-    const auto& vertex_input_bindings = params.program.vertex->vertex_bindings;
-    const auto& vertex_input_attributes = params.program.vertex->vertex_descriptions;
+    const auto& vertex_input_bindings = params.program.shaders.vertex->vertex_bindings;
+    const auto& vertex_input_attributes = params.program.shaders.vertex->vertex_descriptions;
 
     auto vertex_input = VkPipelineVertexInputStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,

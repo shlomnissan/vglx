@@ -161,14 +161,19 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto& frame = frames_[current_frame_];
     const auto geometry = renderable.GetGeometry();
 
-    auto program = shaders_.GetProgram({
+    const auto shader_properties = VKShaderProperties {
         .material = Material::Type::UnlitMaterial,
         .use_vertex_color = true
-    });
+    };
 
-    if (!program.has_value()) return std::unexpected(program.error());
+    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
+    if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
 
-    const auto& attrs = program->vertex->vertex_attributes;
+    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, shader_properties);
+    if (!fragment_shader.has_value()) return std::unexpected(fragment_shader.error());
+
+    const auto& program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
+    const auto& attrs = vertex_shader->get().vertex_attributes;
 
     auto buffers = std::vector<VkBuffer>(attrs.size());
     for (auto i = std::size_t {0}; i < attrs.size(); ++i) {
@@ -223,7 +228,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     auto pipeline = pipelines_.GetPipeline({
-        .program = program.value(),
+        .program = &program,
         .color_format = swapchain_.format
     });
 
@@ -493,6 +498,7 @@ auto Renderer::Impl::Destroy() -> void {
 
         geometry_buffers_.Destroy();
         pipelines_.Destroy();
+        programs_.Destroy();
         shaders_.Destroy();
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {

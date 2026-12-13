@@ -62,13 +62,6 @@ struct VKShader {
     std::vector<VKShaderDescriptorBinding> descriptor_bindings;
 };
 
-struct VKProgram {
-    const VKShader* vertex;
-    const VKShader* fragment;
-
-    auto operator==(const VKProgram&) const -> bool = default;
-};
-
 struct VKShaders {
     const VulkanDevice& device;
 
@@ -83,8 +76,6 @@ struct VKShaders {
     auto operator=(VKShaders&&) -> VKShaders& = delete;
 
     auto GetShader(ShaderStage stage, const VKShaderProperties& properties) -> VulkanResult<std::reference_wrapper<const VKShader>>;
-
-    auto GetProgram(const VKShaderProperties& properties) -> VulkanResult<VKProgram>;
 
     auto Destroy() -> void;
 

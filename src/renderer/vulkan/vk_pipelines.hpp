@@ -8,7 +8,6 @@
 #pragma once
 
 #include "renderer/vulkan/driver/vk_types.hpp"
-#include "renderer/vulkan/vk_shaders.hpp"
 
 #include <utility>
 #include <vector>
@@ -16,7 +15,7 @@
 namespace vglx {
 
 struct VKPipelineProperties {
-    VKProgram program;
+    const VKProgram* program;
     VkFormat color_format;
     VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
 

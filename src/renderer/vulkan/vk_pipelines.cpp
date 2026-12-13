@@ -21,7 +21,7 @@ auto VKPipelines::GetPipeline(const VKPipelineProperties& properties) -> VulkanR
 
     auto pipeline = vk_create_pipeline({
         .device = device,
-        .program = properties.program,
+        .program = *properties.program,
         .color_format = properties.color_format,
         .sample_count = properties.sample_count
     });

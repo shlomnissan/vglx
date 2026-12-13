@@ -101,6 +101,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_host_buffer_allocator.hpp"
     "renderer/vulkan/vk_pipelines.cpp"
     "renderer/vulkan/vk_pipelines.hpp"
+    "renderer/vulkan/vk_programs.cpp"
+    "renderer/vulkan/vk_programs.hpp"
     "renderer/vulkan/vk_renderer_impl.cpp"
     "renderer/vulkan/vk_renderer_impl.hpp"
     "renderer/vulkan/vk_shaders.cpp"
