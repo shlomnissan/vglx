@@ -46,11 +46,20 @@ struct VKShaderVertexAttribute {
     BufferAttribute::Format format;
 };
 
+struct VKShaderDescriptorBinding {
+    uint32_t set;
+    uint32_t binding;
+    uint32_t count;
+    VkDescriptorType type;
+    VkShaderStageFlags stages;
+};
+
 struct VKShader {
     VkShaderModule handle {VK_NULL_HANDLE};
     std::vector<VKShaderVertexAttribute> vertex_attributes;
     std::vector<VkVertexInputBindingDescription> vertex_bindings;
     std::vector<VkVertexInputAttributeDescription> vertex_descriptions;
+    std::vector<VKShaderDescriptorBinding> descriptor_bindings;
 };
 
 struct VKProgram {

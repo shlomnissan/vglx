@@ -118,58 +118,6 @@ auto vertex_attribute_format(const SpvReflectInterfaceVariable& input) -> std::o
     return std::nullopt;
 }
 
-auto reflect_vertex_input(std::span<const uint32_t> byte_code, VKShader& shader) -> std::expected<void, std::string> {
-    const auto fail = [](std::string_view message) {
-        return std::unexpected(std::format("Failed to reflect SPIR-V vertex shader: {}", message));
-    };
-
-    const auto module = spv_reflect::ShaderModule {
-        byte_code.size_bytes(),
-        byte_code.data(),
-        SPV_REFLECT_MODULE_FLAG_NO_COPY
-    };
-
-    if (module.GetResult() != SPV_REFLECT_RESULT_SUCCESS) {
-        return fail(std::format("reflection error {}", static_cast<int>(module.GetResult())));
-    }
-
-    const auto* entry = spvReflectGetEntryPoint(&module.GetShaderModule(), "main");
-    if (entry == nullptr) {
-        return fail("missing entry point 'main'");
-    }
-
-    auto attributes = std::vector<VKShaderVertexAttribute> {};
-    attributes.reserve(entry->input_variable_count);
-
-    for (const auto* input : std::span {entry->input_variables, entry->input_variable_count}) {
-        if (input->decoration_flags & SPV_REFLECT_DECORATION_BUILT_IN) continue;
-
-        if (input->name == nullptr || input->name[0] == '\0') {
-            return fail(std::format("unnamed vertex input at location {}", input->location));
-        }
-
-        if (input->location == UINT32_MAX) {
-            return fail(std::format("vertex input {} has no location", input->name));
-        }
-
-        if (input->component != UINT32_MAX && input->component != 0) {
-            return fail(std::format("vertex input {} unsupported component {}", input->name, input->component));
-        }
-
-        const auto format = vertex_attribute_format(*input);
-        if (!format.has_value()) {
-            return fail(std::format("vertex input '{}' at location {} has an unsupported type", input->name, input->location));
-        }
-
-        attributes.push_back({.name = input->name, .location = input->location, .format = *format});
-    }
-
-    std::ranges::sort(attributes, {}, &VKShaderVertexAttribute::location);
-    shader.vertex_attributes = std::move(attributes);
-
-    return {};
-}
-
 struct VertexInputFormat {
     VkFormat format;
     uint32_t column_size;
@@ -188,7 +136,35 @@ auto get_vertex_input_format(BufferAttribute::Format format) -> VertexInputForma
     }
 }
 
-auto generate_vertex_input_descriptions(VKShader& shader) -> void {
+auto fail(std::string_view message) -> std::unexpected<std::string> {
+    return std::unexpected(std::format("Failed to reflect SPIR-V: {}", message));
+}
+
+auto reflect_vertex_input(const SpvReflectEntryPoint& entry, VKShader& shader) -> std::expected<void, std::string> {
+    auto attributes = std::vector<VKShaderVertexAttribute> {};
+    attributes.reserve(entry.input_variable_count);
+
+    for (const auto* input : std::span {entry.input_variables, entry.input_variable_count}) {
+        if (input->decoration_flags & SPV_REFLECT_DECORATION_BUILT_IN) continue;
+
+        if (input->name == nullptr || input->name[0] == '\0') {
+            return fail(std::format("unnamed vertex input at location {}", input->location));
+        }
+
+        if (input->component != UINT32_MAX && input->component != 0) {
+            return fail(std::format("vertex input {} unsupported component {}", input->name, input->component));
+        }
+
+        const auto format = vertex_attribute_format(*input);
+        if (!format.has_value()) {
+            return fail(std::format("vertex input '{}' at location {} has an unsupported type", input->name, input->location));
+        }
+
+        attributes.push_back({.name = input->name, .location = input->location, .format = *format});
+    }
+
+    std::ranges::sort(attributes, {}, &VKShaderVertexAttribute::location);
+    shader.vertex_attributes = std::move(attributes);
     shader.vertex_bindings.reserve(shader.vertex_attributes.size());
     shader.vertex_descriptions.reserve(shader.vertex_attributes.size());
 
@@ -211,6 +187,58 @@ auto generate_vertex_input_descriptions(VKShader& shader) -> void {
             });
         }
     }
+
+    return {};
+}
+
+auto reflect_descriptor_bindings(const SpvReflectEntryPoint& entry, VKShader& shader) -> std::expected<void, std::string> {
+    shader.descriptor_bindings.reserve(entry.used_uniform_count);
+
+    for (const auto& set : std::span {entry.descriptor_sets, entry.descriptor_set_count}) {
+        for (const auto* binding : std::span {set.bindings, set.binding_count}) {
+            if (binding->count == 0) {
+                return fail(std::format(
+                    "runtime-sized descriptor arrays are unsupported (set {}, binding {})",
+                    set.set,
+                    binding->binding
+                ));
+            }
+
+            shader.descriptor_bindings.push_back({
+                .set = set.set,
+                .binding = binding->binding,
+                .count = binding->count,
+                .type = static_cast<VkDescriptorType>(binding->descriptor_type),
+                .stages = static_cast<VkShaderStageFlags>(entry.shader_stage)
+            });
+        }
+    }
+
+    return {};
+}
+
+auto reflect_spirv(std::span<const uint32_t> byte_code, VKShader& shader) -> std::expected<void, std::string> {
+    const auto module = spv_reflect::ShaderModule {
+        byte_code.size_bytes(),
+        byte_code.data(),
+        SPV_REFLECT_MODULE_FLAG_NO_COPY
+    };
+
+    if (module.GetResult() != SPV_REFLECT_RESULT_SUCCESS) {
+        return fail(std::format("error {}", static_cast<int>(module.GetResult())));
+    }
+
+    const auto* entry = spvReflectGetEntryPoint(&module.GetShaderModule(), "main");
+    if (entry == nullptr) {
+        return fail("missing entry point 'main'");
+    }
+
+    if (entry->shader_stage == SPV_REFLECT_SHADER_STAGE_VERTEX_BIT) {
+        auto result = reflect_vertex_input(*entry, shader);
+        if (!result.has_value()) return result;
+    }
+
+    return reflect_descriptor_bindings(*entry, shader);
 }
 
 }
@@ -232,10 +260,9 @@ auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& propertie
     }
 
     auto shader = VKShader {};
-    if (stage == ShaderStage::Vertex) {
-        auto result = reflect_vertex_input(byte_code.value(), shader);
-        if (!result.has_value()) return vk_error(result.error());
-        generate_vertex_input_descriptions(shader);
+    auto result = reflect_spirv(byte_code.value(), shader);
+    if (!result.has_value()) {
+        return vk_error(result.error());
     }
 
     auto handle = vk_create_shader_module(device, byte_code.value());
