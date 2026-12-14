@@ -238,7 +238,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return std::unexpected(pipeline.error());
     }
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->handle);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());

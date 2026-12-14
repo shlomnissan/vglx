@@ -26,6 +26,8 @@ struct VKProgram {
     VKProgramKey shaders;
 
     std::vector<VkDescriptorSetLayout> set_layouts {};
+
+    VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
 };
 
 struct VKPrograms {

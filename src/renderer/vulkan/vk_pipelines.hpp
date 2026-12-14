@@ -25,7 +25,7 @@ struct VKPipelineProperties {
 struct VKPipelines {
     const VulkanDevice& device;
 
-    std::vector<std::pair<VKPipelineProperties, VulkanPipeline>> cache {};
+    std::vector<std::pair<VKPipelineProperties, VkPipeline>> cache {};
 
     explicit VKPipelines(const VulkanDevice& device) : device(device) {};
 
@@ -35,7 +35,7 @@ struct VKPipelines {
     auto operator=(const VKPipelines&) -> VKPipelines& = delete;
     auto operator=(VKPipelines&&) -> VKPipelines& = delete;
 
-    auto GetPipeline(const VKPipelineProperties& properties) -> VulkanResult<VulkanPipeline>;
+    auto GetPipeline(const VKPipelineProperties& properties) -> VulkanResult<VkPipeline>;
 
     auto Destroy() -> void;
 

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -89,11 +90,6 @@ struct VulkanSwapchain {
     VkExtent2D extent {};
 };
 
-struct VulkanPipeline {
-    VkPipeline handle {VK_NULL_HANDLE};
-    VkPipelineLayout layout {VK_NULL_HANDLE};
-};
-
 struct VulkanFrame {
     VkCommandBuffer draw_command_buffer {VK_NULL_HANDLE};
     VkCommandBuffer upload_command_buffer {VK_NULL_HANDLE};
@@ -126,6 +122,12 @@ struct VulkanParamsCreatePipeline {
     const VKProgram& program;
     VkFormat color_format;
     VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+};
+
+struct VulkanParamsCreatePipelineLayout {
+    const VulkanDevice& device;
+    std::span<const VkDescriptorSetLayout> set_layouts {};
+    std::span<const VkPushConstantRange> push_constants {};
 };
 
 struct VulkanParamsCreateImage {

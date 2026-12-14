@@ -21,8 +21,7 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         return &*it;
     }
 
-    // temporary set layout
-    auto set_layout = vk_create_descriptor_set_layout(device, std::array {
+    auto temp_set_layout = vk_create_descriptor_set_layout(device, std::array {
         VkDescriptorSetLayoutBinding {
             .binding = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -31,18 +30,35 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         }
     });
 
-    if (!set_layout.has_value()) {
-        return std::unexpected(set_layout.error());
+    if (!temp_set_layout.has_value()) {
+        return std::unexpected(temp_set_layout.error());
     }
 
-    auto& program = cache.emplace_back(key);
-    program.set_layouts.push_back(set_layout.value());
+    auto temp_set_layouts = std::vector {temp_set_layout.value()};
+
+    auto temp_pipeline_layout = vk_create_pipeline_layout({
+        .device = device,
+        .set_layouts = temp_set_layouts,
+        .push_constants = {}
+    });
+
+    if (!temp_pipeline_layout.has_value()) {
+        vk_destroy_descriptor_set_layout(device, temp_set_layout.value());
+        return std::unexpected(temp_pipeline_layout.error());
+    }
+
+    auto& program = cache.emplace_back(
+        key,
+        std::move(temp_set_layouts),
+        temp_pipeline_layout.value()
+    );
 
     return &program;
 }
 
 auto VKPrograms::Destroy() -> void {
     for (const auto& program : cache) {
+        vk_destroy_pipeline_layout(device, program.pipeline_layout);
         for (auto set_layout : program.set_layouts) {
             vk_destroy_descriptor_set_layout(device, set_layout);
         }

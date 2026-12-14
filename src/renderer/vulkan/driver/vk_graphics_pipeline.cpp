@@ -13,7 +13,7 @@
 
 namespace vglx {
 
-auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VulkanPipeline> {
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VkPipeline> {
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -102,18 +102,7 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         .pColorAttachmentFormats = &params.color_format
     };
 
-    auto layout_create_info = VkPipelineLayoutCreateInfo {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 0,
-        .pushConstantRangeCount = 0
-    };
-
-    auto pipeline = VulkanPipeline {};
-
-    auto result = vkCreatePipelineLayout(params.device.handle, &layout_create_info, nullptr, &pipeline.layout);
-    if (result != VK_SUCCESS) {
-        return vk_error(result, "Failed to create pipeline layout");
-    }
+    auto pipeline = VkPipeline {VK_NULL_HANDLE};
 
     auto pipeline_create_info = VkGraphicsPipelineCreateInfo {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
@@ -127,14 +116,14 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         .pMultisampleState = &multisample,
         .pColorBlendState = &color_blend,
         .pDynamicState = &dynamic_state,
-        .layout = pipeline.layout,
+        .layout = params.program.pipeline_layout,
         .renderPass = VK_NULL_HANDLE,
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
         .basePipelineIndex = -1
     };
 
-    result = vkCreateGraphicsPipelines(params.device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline.handle);
+    auto result = vkCreateGraphicsPipelines(params.device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline);
 
     if (result != VK_SUCCESS) {
         vk_destroy_pipeline(params.device, pipeline);
@@ -144,16 +133,34 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
     return pipeline;
 }
 
-auto vk_destroy_pipeline(const VulkanDevice& device, VulkanPipeline& pipeline) -> void {
-    if (pipeline.layout != VK_NULL_HANDLE) {
-        vkDestroyPipelineLayout(device.handle, pipeline.layout, nullptr);
+auto vk_create_pipeline_layout(const VulkanParamsCreatePipelineLayout& params) -> VulkanResult<VkPipelineLayout> {
+    auto create_info = VkPipelineLayoutCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = static_cast<uint32_t>(params.set_layouts.size()),
+        .pSetLayouts = params.set_layouts.data(),
+        .pushConstantRangeCount = static_cast<uint32_t>(params.push_constants.size()),
+        .pPushConstantRanges = params.push_constants.data()
+    };
+
+    auto pipeline_layout = VkPipelineLayout {VK_NULL_HANDLE};
+    auto result = vkCreatePipelineLayout(params.device.handle, &create_info, nullptr, &pipeline_layout);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to create pipeline layout");
     }
 
-    if (pipeline.handle != VK_NULL_HANDLE) {
-        vkDestroyPipeline(device.handle, pipeline.handle, nullptr);
-    }
+    return pipeline_layout;
+}
 
-    pipeline = {};
+auto vk_destroy_pipeline_layout(const VulkanDevice& device, VkPipelineLayout pipeline_layout) -> void {
+    if (pipeline_layout != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(device.handle, pipeline_layout, nullptr);
+    }
+}
+
+auto vk_destroy_pipeline(const VulkanDevice& device, VkPipeline pipeline) -> void {
+    if (pipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device.handle, pipeline, nullptr);
+    }
 }
 
 }
