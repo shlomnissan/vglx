@@ -29,6 +29,7 @@ auto VKFrame::PrepareUploads() -> void {
     };
 
     vkCmdPipelineBarrier2(handles.upload_command_buffer, &before_uploads_dependency);
+
     has_uploads = true;
 }
 

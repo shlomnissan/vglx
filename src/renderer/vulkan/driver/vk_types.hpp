@@ -155,6 +155,13 @@ struct VulkanParamsCreateBuffer {
     VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
 };
 
+
+struct VulkanParamsCreateDescriptorPool {
+    const VulkanDevice& device;
+    std::span<const VkDescriptorPoolSize> pool_sizes;
+    uint32_t max_sets {0};
+};
+
 struct VulkanParamsCopyBuffer {
     VkCommandBuffer command_buffer;
     VkBuffer src_buffer;

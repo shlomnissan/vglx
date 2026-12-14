@@ -104,7 +104,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         };
     }
 
-    auto slices = frame.allocator.Write(device, data);
+    auto slices = frame.buffer_allocator.Write(device, data);
     if (!slices.has_value()) {
         if (slices.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || slices.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
             Logger::LogOnce(LogLevel::Warning, "Skipped buffer upload for {}. {}", owner.DisplayName(), slices.error().message);

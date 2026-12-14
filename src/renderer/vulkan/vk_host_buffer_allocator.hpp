@@ -47,6 +47,8 @@ struct VKHostBufferAllocator {
     auto Reset() -> void;
 
     auto Destroy(const VulkanDevice& device) -> void;
+
+    ~VKHostBufferAllocator() = default;
 };
 
 }

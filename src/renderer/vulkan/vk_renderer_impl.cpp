@@ -296,7 +296,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
-    frames_[current_frame_].allocator.Reset();
+    frames_[current_frame_].buffer_allocator.Reset();
     frames_[current_frame_].buffers.clear();
     frames_[current_frame_].has_uploads = false;
 
@@ -505,8 +505,9 @@ auto Renderer::Impl::Destroy() -> void {
 
         for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
             vk_destroy_frame(device_, frames_[i].handles);
-            frames_[i].allocator.Destroy(device_);
+            frames_[i].buffer_allocator.Destroy(device_);
             frames_[i].buffers.clear();
+            frames_[i].descriptor_allocator.Destroy(device_);
         }
     }
 

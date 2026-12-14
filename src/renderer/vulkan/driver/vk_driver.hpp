@@ -40,6 +40,8 @@ auto vk_create_descriptor_set_layout(const VulkanDevice& device, std::span<const
 
 auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surface) -> VulkanResult<VulkanDevice>;
 
+auto vk_create_descriptor_pool(const VulkanParamsCreateDescriptorPool& params) -> VulkanResult<VkDescriptorPool>;
+
 auto vk_create_fence(const VulkanDevice& device, VkFenceCreateFlags flags = {}) -> VulkanResult<VkFence>;
 
 auto vk_create_frame(const VulkanDevice& device) -> VulkanResult<VulkanFrame>;
@@ -68,6 +70,8 @@ auto vk_destroy_descriptor_set_layout(const VulkanDevice& device, VkDescriptorSe
 
 auto vk_destroy_device(VulkanDevice& device) -> void;
 
+auto vk_destroy_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> void;
+
 auto vk_destroy_fence(const VulkanDevice& device, VkFence fence) -> void;
 
 auto vk_destroy_frame(const VulkanDevice& device, VulkanFrame& frame) -> void;
@@ -95,6 +99,8 @@ auto vk_error(std::string message) -> std::unexpected<VulkanError>;
 auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCommandBuffer command_buffer) -> void;
 
 auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> VulkanResult<VulkanPresentationResult>;
+
+auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> VulkanResult<void>;
 
 auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> VulkanResult<VulkanSurfaceProperties>;
 
