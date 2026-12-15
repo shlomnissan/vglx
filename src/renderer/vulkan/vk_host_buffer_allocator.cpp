@@ -38,16 +38,15 @@ auto VKHostBufferAllocator::Write(const VulkanDevice& device, std::span<const st
         auto& block = blocks[i];
 
         const auto size = std::min<VkDeviceSize>(data.size_bytes(), block.buffer.size - block.write_offset);
-        const auto result = vmaCopyMemoryToAllocation(
-            device.allocator,
-            data.data(),
-            block.buffer.allocation,
-            block.write_offset,
-            size
-        );
+        const auto result = vk_copy_to_buffer({
+            .device = device,
+            .buffer = block.buffer,
+            .data = data.first(static_cast<std::size_t>(size)),
+            .offset = block.write_offset
+        });
 
-        if (result != VK_SUCCESS) {
-            return vk_error(result, "Failed to copy data to staging buffer");
+        if (!result.has_value()) {
+            return std::unexpected(result.error());
         }
 
         slices.push_back({

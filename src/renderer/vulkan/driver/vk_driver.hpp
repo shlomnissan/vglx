@@ -36,6 +36,8 @@ auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& fram
 
 auto vk_command_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;
 
+auto vk_copy_to_buffer(const VulkanParamsCopyToBuffer& params) -> VulkanResult<void>;
+
 auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> VulkanResult<VulkanBuffer>;
 
 auto vk_create_descriptor_set_layout(const VulkanDevice& device, std::span<const VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<VkDescriptorSetLayout>;

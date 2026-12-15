@@ -16,6 +16,7 @@
 #include <exception>
 #include <format>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -115,10 +116,11 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     swapchain_ = std::move(*swapchain.value());
     swapchain_requested_extent_ = framebuffer_extent;
 
-    for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
-        auto frame = vk_create_frame(device_);
-        if (!frame.has_value()) return fail(frame.error().message);
-        frames_[i].handles = std::move(frame.value());
+    for (auto& frame : frames_) {
+        auto result = frame.Initialize(device_);
+        if (!result.has_value()) {
+            return fail(result.error().message);
+        }
     }
 
     window_ = &window;
@@ -137,6 +139,22 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
 auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t> {
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
+
+    const auto camera_data = VKFrame::Camera {
+        .view = camera->view_matrix,
+        .projection = camera->projection_matrix
+    };
+
+    auto result = vk_copy_to_buffer({
+        .device = device_,
+        .buffer = frames_[current_frame_].camera_buffer,
+        .data = std::as_bytes(std::span {&camera_data, 1}),
+        .offset = 0
+    });
+
+    if (!result.has_value()) {
+        return std::unexpected(result.error());
+    }
 
     render_lists_.ProcessScene(scene, camera);
 
@@ -507,11 +525,8 @@ auto Renderer::Impl::Destroy() -> void {
         programs_.Destroy();
         shaders_.Destroy();
 
-        for (auto i = std::size_t {0}; i < kMaxFramesInFlight; ++i) {
-            vk_destroy_frame(device_, frames_[i].handles);
-            frames_[i].buffer_allocator.Destroy(device_);
-            frames_[i].buffers.clear();
-            frames_[i].descriptor_allocator.Destroy(device_);
+        for (auto& frame : frames_) {
+            frame.Destroy(device_);
         }
     }
 

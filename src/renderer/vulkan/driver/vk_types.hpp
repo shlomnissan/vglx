@@ -9,6 +9,7 @@
 
 #include <volk.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -96,6 +97,13 @@ struct VulkanParamsCopyBuffer {
     VkDeviceSize src_offset;
     VkDeviceSize dst_offset;
     VkDeviceSize size;
+};
+
+struct VulkanParamsCopyToBuffer {
+    const VulkanDevice& device;
+    const VulkanBuffer& buffer;
+    std::span<const std::byte> data;
+    VkDeviceSize offset;
 };
 
 struct VulkanParamsCreateBuffer {

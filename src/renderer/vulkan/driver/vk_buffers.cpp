@@ -9,6 +9,22 @@
 
 namespace vglx {
 
+auto vk_copy_to_buffer(const VulkanParamsCopyToBuffer& params) -> VulkanResult<void> {
+    auto result = vmaCopyMemoryToAllocation(
+        params.device.allocator,
+        params.data.data(),
+        params.buffer.allocation,
+        params.offset,
+        params.data.size_bytes()
+    );
+
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to copy data to buffer");
+    }
+
+    return {};
+}
+
 auto vk_create_buffer(const VulkanParamsCreateBuffer& params) -> VulkanResult<VulkanBuffer> {
     auto create_info = VkBufferCreateInfo {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
