@@ -199,6 +199,11 @@
   .hero-nebula.show-content + .VPHomeHero .main {
     animation: hero-enter 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
+
+  .hero-nebula.warping + .VPHomeHero .main {
+    animation: hero-exit 500ms ease forwards;
+    pointer-events: none;
+  }
 }
 
 @keyframes hero-enter {
@@ -209,6 +214,15 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes hero-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
