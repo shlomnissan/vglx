@@ -98,11 +98,17 @@
   display: none;
 }
 
-.VPHome {
+.VPContent.is-home .VPHome {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin-top: calc(-1 * (var(--vp-nav-height) + var(--vp-layout-top-height, 0px)));
+  margin-bottom: 0;
   overflow-x: clip;
+}
+
+.VPHome .VPFeatures,
+.VPFooter {
+  display: none;
 }
 
 .VPHome .VPHero.VPHomeHero {
