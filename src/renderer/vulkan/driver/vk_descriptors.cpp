@@ -9,6 +9,23 @@
 
 namespace vglx {
 
+auto vk_allocate_descriptor_set(const VulkanParamsAllocateDescriptorSet& params) -> VulkanResult<VkDescriptorSet> {
+    auto allocate_info = VkDescriptorSetAllocateInfo {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = params.pool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &params.set_layout
+    };
+
+    auto descriptor_set = VkDescriptorSet {VK_NULL_HANDLE};
+    auto result = vkAllocateDescriptorSets(params.device.handle, &allocate_info, &descriptor_set);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to allocate descriptor set");
+    }
+
+    return descriptor_set;
+}
+
 auto vk_create_descriptor_pool(const VulkanParamsCreateDescriptorPool& params) -> VulkanResult<VkDescriptorPool> {
     auto create_info = VkDescriptorPoolCreateInfo {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -63,6 +80,10 @@ auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descr
     }
 
     return {};
+}
+
+auto vk_update_descriptor_set(const VulkanDevice& device, std::span<const VkWriteDescriptorSet> writes) -> void {
+    vkUpdateDescriptorSets(device.handle, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
 }

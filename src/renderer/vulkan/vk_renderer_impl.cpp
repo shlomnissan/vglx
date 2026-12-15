@@ -300,6 +300,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     frames_[current_frame_].buffers.clear();
     frames_[current_frame_].has_uploads = false;
 
+    if (auto result = frames_[current_frame_].descriptor_allocator.Reset(device_); !result.has_value()) {
+        return fail(result.error().message);
+    }
+
     if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
             .device = device_,

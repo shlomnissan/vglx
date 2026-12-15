@@ -24,6 +24,8 @@ auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& sw
 
 auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> VulkanResult<VkCommandBuffer>;
 
+auto vk_allocate_descriptor_set(const VulkanParamsAllocateDescriptorSet& params) -> VulkanResult<VkDescriptorSet>;
+
 auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
@@ -103,5 +105,7 @@ auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, ui
 auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> VulkanResult<void>;
 
 auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> VulkanResult<VulkanSurfaceProperties>;
+
+auto vk_update_descriptor_set(const VulkanDevice& device, std::span<const VkWriteDescriptorSet> writes) -> void;
 
 }

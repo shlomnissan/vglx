@@ -24,22 +24,10 @@ constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
 struct VKProgram;
 
-struct VulkanError {
-    std::optional<VkResult> result {std::nullopt};
-    std::string message;
-};
-
-template<typename T>
-using VulkanResult = std::expected<T, VulkanError>;
-
-struct VulkanInstance {
-    VkInstance handle {VK_NULL_HANDLE};
-    VkDebugUtilsMessengerEXT debug_messenger {VK_NULL_HANDLE};
-};
-
-struct VulkanQueue {
-    VkQueue handle {VK_NULL_HANDLE};
-    uint32_t family_index {0};
+struct VulkanBuffer {
+    VkBuffer handle {VK_NULL_HANDLE};
+    VkDeviceSize size {0u};
+    VmaAllocation allocation {VK_NULL_HANDLE};
 };
 
 struct VulkanDeviceFeatures {
@@ -48,14 +36,9 @@ struct VulkanDeviceFeatures {
     bool sampler_anisotropy {false};
 };
 
-struct VulkanSurface {
-    VkSurfaceKHR handle {VK_NULL_HANDLE};
-};
-
-struct VulkanSurfaceProperties {
-    VkSurfaceCapabilitiesKHR capabilities {};
-    std::vector<VkSurfaceFormatKHR> formats {};
-    std::vector<VkPresentModeKHR> present_modes {};
+struct VulkanQueue {
+    VkQueue handle {VK_NULL_HANDLE};
+    uint32_t family_index {0};
 };
 
 struct VulkanDevice {
@@ -77,17 +60,9 @@ struct VulkanDevice {
     VulkanDeviceFeatures features {};
 };
 
-struct VulkanSwapchainImage {
-    VkImage handle {VK_NULL_HANDLE};
-    VkImageView view {VK_NULL_HANDLE};
-    VkSemaphore render_finished {VK_NULL_HANDLE};
-};
-
-struct VulkanSwapchain {
-    VkSwapchainKHR handle {VK_NULL_HANDLE};
-    std::vector<VulkanSwapchainImage> images {};
-    VkFormat format {VK_FORMAT_UNDEFINED};
-    VkExtent2D extent {};
+struct VulkanError {
+    std::optional<VkResult> result {std::nullopt};
+    std::string message;
 };
 
 struct VulkanFrame {
@@ -97,37 +72,43 @@ struct VulkanFrame {
     VkSemaphore image_available {VK_NULL_HANDLE};
 };
 
-struct VulkanBuffer {
-    VkBuffer handle {VK_NULL_HANDLE};
-    VkDeviceSize size {0u};
-    VmaAllocation allocation {VK_NULL_HANDLE};
-};
-
 struct VulkanImage {
     VkImage handle {VK_NULL_HANDLE};
     VkImageView view {VK_NULL_HANDLE};
     VmaAllocation allocation {VK_NULL_HANDLE};
 };
 
-struct VulkanParamsCreateSwapchain {
-    const VulkanDevice& device;
-    const VulkanSurface& surface;
-    VkExtent2D extent;
-    bool vsync;
-    VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
+struct VulkanInstance {
+    VkInstance handle {VK_NULL_HANDLE};
+    VkDebugUtilsMessengerEXT debug_messenger {VK_NULL_HANDLE};
 };
 
-struct VulkanParamsCreatePipeline {
+struct VulkanParamsAllocateDescriptorSet {
     const VulkanDevice& device;
-    const VKProgram& program;
-    VkFormat color_format;
-    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+    VkDescriptorPool pool;
+    VkDescriptorSetLayout set_layout;
 };
 
-struct VulkanParamsCreatePipelineLayout {
+struct VulkanParamsCopyBuffer {
+    VkCommandBuffer command_buffer;
+    VkBuffer src_buffer;
+    VkBuffer dst_buffer;
+    VkDeviceSize src_offset;
+    VkDeviceSize dst_offset;
+    VkDeviceSize size;
+};
+
+struct VulkanParamsCreateBuffer {
     const VulkanDevice& device;
-    std::span<const VkDescriptorSetLayout> set_layouts {};
-    std::span<const VkPushConstantRange> push_constants {};
+    VkDeviceSize size;
+    VkBufferUsageFlags usage;
+    VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+};
+
+struct VulkanParamsCreateDescriptorPool {
+    const VulkanDevice& device;
+    uint32_t max_sets {0};
+    std::span<const VkDescriptorPoolSize> pool_sizes;
 };
 
 struct VulkanParamsCreateImage {
@@ -148,27 +129,29 @@ struct VulkanParamsCreateImageView {
     uint32_t mip_levels {1};
 };
 
-struct VulkanParamsCreateBuffer {
+struct VulkanParamsCreatePipeline {
     const VulkanDevice& device;
-    VkDeviceSize size;
-    VkBufferUsageFlags usage;
-    VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    const VKProgram& program;
+    VkFormat color_format;
+    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
 };
 
-
-struct VulkanParamsCreateDescriptorPool {
+struct VulkanParamsCreatePipelineLayout {
     const VulkanDevice& device;
-    std::span<const VkDescriptorPoolSize> pool_sizes;
-    uint32_t max_sets {0};
+    std::span<const VkDescriptorSetLayout> set_layouts {};
+    std::span<const VkPushConstantRange> push_constants {};
 };
 
-struct VulkanParamsCopyBuffer {
-    VkCommandBuffer command_buffer;
-    VkBuffer src_buffer;
-    VkBuffer dst_buffer;
-    VkDeviceSize src_offset;
-    VkDeviceSize dst_offset;
-    VkDeviceSize size;
+struct VulkanSurface {
+    VkSurfaceKHR handle {VK_NULL_HANDLE};
+};
+
+struct VulkanParamsCreateSwapchain {
+    const VulkanDevice& device;
+    const VulkanSurface& surface;
+    VkExtent2D extent;
+    bool vsync;
+    VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
 };
 
 struct VulkanParamsTransitionImageLayout {
@@ -187,5 +170,27 @@ struct VulkanParamsTransitionImageLayout {
 };
 
 enum class VulkanPresentationResult { Presented, Suboptimal, OutOfDate };
+
+template<typename T>
+using VulkanResult = std::expected<T, VulkanError>;
+
+struct VulkanSurfaceProperties {
+    VkSurfaceCapabilitiesKHR capabilities {};
+    std::vector<VkSurfaceFormatKHR> formats {};
+    std::vector<VkPresentModeKHR> present_modes {};
+};
+
+struct VulkanSwapchainImage {
+    VkImage handle {VK_NULL_HANDLE};
+    VkImageView view {VK_NULL_HANDLE};
+    VkSemaphore render_finished {VK_NULL_HANDLE};
+};
+
+struct VulkanSwapchain {
+    VkSwapchainKHR handle {VK_NULL_HANDLE};
+    std::vector<VulkanSwapchainImage> images {};
+    VkFormat format {VK_FORMAT_UNDEFINED};
+    VkExtent2D extent {};
+};
 
 }
