@@ -10,9 +10,80 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
-#include <array>
+#include <format>
+#include <utility>
+
+#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
+
+namespace {
+
+struct DescriptorSetInfo {
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    VKDescriptorCounts counts {};
+};
+
+auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> VulkanResult<std::vector<DescriptorSetInfo>> {
+    auto sets = std::vector<DescriptorSetInfo> {};
+
+    for (const auto* shader : {shaders.vertex, shaders.fragment}) {
+        for (const auto& binding : shader->descriptor_bindings) {
+            if (binding.set >= max_sets) {
+                return vk_error(std::format("Descriptor set {} exceeds the device limit of {} sets", binding.set, max_sets));
+            }
+
+            if (binding.set >= sets.size()) sets.resize(binding.set + 1);
+
+            auto& set = sets[binding.set];
+            auto it = std::ranges::find(set.bindings, binding.binding, &VkDescriptorSetLayoutBinding::binding);
+            if (it != set.bindings.end()) {
+                if (it->descriptorType != binding.type || it->descriptorCount != binding.count) {
+                    return vk_error(std::format("Incompatible descriptors at set {}, binding {}", binding.set, binding.binding));
+                }
+
+                it->stageFlags |= binding.stages;
+
+                continue;
+            }
+
+            switch (binding.type) {
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                    set.counts.uniform_buffers += binding.count;
+                    break;
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                    set.counts.storage_buffers += binding.count;
+                    break;
+                case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+                    set.counts.combined_image_samplers += binding.count;
+                    break;
+                default:
+                    return vk_error(std::format(
+                        "Unsupported descriptor type {} at set {}, binding {}",
+                        string_VkDescriptorType(binding.type), binding.set, binding.binding
+                    ));
+            }
+
+            set.bindings.push_back({
+                .binding = binding.binding,
+                .descriptorType = binding.type,
+                .descriptorCount = binding.count,
+                .stageFlags = binding.stages
+            });
+        }
+    }
+
+    return sets;
+}
+
+auto destroy_program(const VulkanDevice& device, const VKProgram& program) -> void {
+    vk_destroy_pipeline_layout(device, program.pipeline_layout);
+    for (const auto& set_layout : program.set_layouts) {
+        vk_destroy_descriptor_set_layout(device, set_layout.handle);
+    }
+}
+
+}
 
 auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) -> VulkanResult<const VKProgram*> {
     auto key = VKProgramKey {&vertex, &fragment};
@@ -21,45 +92,51 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         return &*it;
     }
 
-    constexpr auto camera_binding = VkDescriptorSetLayoutBinding {
-        .binding = 0,
-        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-        .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT
-    };
+    auto sets = get_descriptor_sets(key, device.device_properties.limits.maxBoundDescriptorSets);
+    if (!sets.has_value()) {
+        return std::unexpected(sets.error());
+    }
 
-    auto set_layout = vk_create_descriptor_set_layout(device, std::array {camera_binding});
-    if (!set_layout.has_value()) {
-        return std::unexpected(set_layout.error());
+    auto program = VKProgram {.shaders = key};
+    program.set_layouts.reserve(sets->size());
+
+    auto handles = std::vector<VkDescriptorSetLayout> {};
+    handles.reserve(sets->size());
+
+    for (const auto& set : sets.value()) {
+        auto layout = vk_create_descriptor_set_layout(device, set.bindings);
+        if (!layout.has_value()) {
+            destroy_program(device, program);
+            return std::unexpected(layout.error());
+        }
+
+        program.set_layouts.push_back({
+            .handle = layout.value(),
+            .counts = set.counts
+        });
+
+        handles.push_back(layout.value());
     }
 
     auto pipeline_layout = vk_create_pipeline_layout({
         .device = device,
-        .set_layouts = std::array {set_layout.value()},
+        .set_layouts = handles,
         .push_constants = {}
     });
 
     if (!pipeline_layout.has_value()) {
-        vk_destroy_descriptor_set_layout(device, set_layout.value());
+        destroy_program(device, program);
         return std::unexpected(pipeline_layout.error());
     }
 
-    auto& program = cache.emplace_back(key);
-    program.set_layouts.push_back({
-        .handle = set_layout.value(),
-        .counts = {.uniform_buffers = camera_binding.descriptorCount}
-    });
     program.pipeline_layout = pipeline_layout.value();
 
-    return &program;
+    return &cache.emplace_back(std::move(program));
 }
 
 auto VKPrograms::Destroy() -> void {
     for (const auto& program : cache) {
-        vk_destroy_pipeline_layout(device, program.pipeline_layout);
-        for (const auto& set_layout : program.set_layouts) {
-            vk_destroy_descriptor_set_layout(device, set_layout.handle);
-        }
+        destroy_program(device, program);
     }
     cache.clear();
 }

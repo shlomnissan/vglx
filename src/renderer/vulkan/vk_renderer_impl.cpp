@@ -256,19 +256,22 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return std::unexpected(pipeline.error());
     }
 
-    auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, program.value()->set_layouts[0]);
-    if (!camera_descriptor_set.has_value()) {
-        return std::unexpected(camera_descriptor_set.error());
-    }
-
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
-    vk_command_bind_descriptor_set({
-        .command_buffer = cmd,
-        .pipeline_layout = program.value()->pipeline_layout,
-        .descriptor_set = camera_descriptor_set.value(),
-        .set_index = 0
-    });
+    const auto& set_layouts = program.value()->set_layouts;
+    if (!set_layouts.empty() && set_layouts.front().counts.uniform_buffers > 0) {
+        auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, set_layouts[0]);
+        if (!camera_descriptor_set.has_value()) {
+            return std::unexpected(camera_descriptor_set.error());
+        }
+
+        vk_command_bind_descriptor_set({
+            .command_buffer = cmd,
+            .pipeline_layout = program.value()->pipeline_layout,
+            .descriptor_set = camera_descriptor_set.value(),
+            .set_index = 0
+        });
+    }
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
