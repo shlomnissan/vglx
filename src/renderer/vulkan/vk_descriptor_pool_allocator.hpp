@@ -11,6 +11,8 @@
 
 namespace vglx {
 
+struct VKDescriptorSetLayout;
+
 struct VKDescriptorPoolAllocator {
     VkDescriptorPool pool {VK_NULL_HANDLE};
 
@@ -22,7 +24,7 @@ struct VKDescriptorPoolAllocator {
     auto operator=(const VKDescriptorPoolAllocator&) -> VKDescriptorPoolAllocator& = delete;
     auto operator=(VKDescriptorPoolAllocator&&) -> VKDescriptorPoolAllocator& = delete;
 
-    auto Allocate(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet>;
+    auto Allocate(const VulkanDevice& device, const VKDescriptorSetLayout& set_layout) -> VulkanResult<VkDescriptorSet>;
 
     auto Reset(const VulkanDevice& device) -> VulkanResult<void>;
 

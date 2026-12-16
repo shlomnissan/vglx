@@ -41,7 +41,7 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
     return {};
 }
 
-auto VKFrame::GetCameraDescriptorSet(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet> {
+auto VKFrame::GetCameraDescriptorSet(const VulkanDevice& device, const VKDescriptorSetLayout& set_layout) -> VulkanResult<VkDescriptorSet> {
     if (camera_descriptor_set != VK_NULL_HANDLE) {
         return camera_descriptor_set;
     }

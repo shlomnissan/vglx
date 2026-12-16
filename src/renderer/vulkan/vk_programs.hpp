@@ -10,6 +10,7 @@
 #include "renderer/vulkan/driver/vk_types.hpp"
 #include "renderer/vulkan/vk_shaders.hpp"
 
+#include <cstdint>
 #include <deque>
 #include <vector>
 
@@ -22,10 +23,23 @@ struct VKProgramKey {
     auto operator==(const VKProgramKey&) const -> bool = default;
 };
 
+struct VKDescriptorCounts {
+    uint32_t uniform_buffers {0};
+    uint32_t storage_buffers {0};
+    uint32_t combined_image_samplers {0};
+
+    auto operator==(const VKDescriptorCounts&) const -> bool = default;
+};
+
+struct VKDescriptorSetLayout {
+    VkDescriptorSetLayout handle {VK_NULL_HANDLE};
+    VKDescriptorCounts counts {};
+};
+
 struct VKProgram {
     VKProgramKey shaders;
 
-    std::vector<VkDescriptorSetLayout> set_layouts {};
+    std::vector<VKDescriptorSetLayout> set_layouts {};
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
 };

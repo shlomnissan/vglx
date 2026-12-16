@@ -19,6 +19,8 @@
 
 namespace vglx {
 
+struct VKDescriptorSetLayout;
+
 struct VKFrame {
     struct Camera {
         alignas(16) Matrix4 view {1.0f};
@@ -41,7 +43,7 @@ struct VKFrame {
 
     bool has_uploads {false};
 
-    auto GetCameraDescriptorSet(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet>;
+    auto GetCameraDescriptorSet(const VulkanDevice& device, const VKDescriptorSetLayout& set_layout) -> VulkanResult<VkDescriptorSet>;
 
     auto PrepareUploads() -> void;
 

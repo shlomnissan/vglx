@@ -8,22 +8,34 @@
 #include "vk_descriptor_pool_allocator.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_programs.hpp"
 
-#include <array>
+#include <vector>
 
 namespace vglx {
 
-auto VKDescriptorPoolAllocator::Allocate(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet> {
+auto VKDescriptorPoolAllocator::Allocate(const VulkanDevice& device, const VKDescriptorSetLayout& set_layout) -> VulkanResult<VkDescriptorSet> {
     if (pool == VK_NULL_HANDLE) {
+        auto pool_sizes = std::vector<VkDescriptorPoolSize> {};
+
+        const auto& counts = set_layout.counts;
+
+        if (counts.uniform_buffers > 0) {
+            pool_sizes.push_back({VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, counts.uniform_buffers});
+        }
+
+        if (counts.storage_buffers > 0) {
+            pool_sizes.push_back({VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, counts.storage_buffers});
+        }
+
+        if (counts.combined_image_samplers > 0) {
+            pool_sizes.push_back({VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, counts.combined_image_samplers});
+        }
+
         auto result = vk_create_descriptor_pool({
             .device = device,
             .max_sets = 1,
-            .pool_sizes = std::array {
-                VkDescriptorPoolSize {
-                    .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                    .descriptorCount = 1,
-                }
-            }
+            .pool_sizes = pool_sizes
         });
 
         if (!result.has_value()) {
@@ -36,7 +48,7 @@ auto VKDescriptorPoolAllocator::Allocate(const VulkanDevice& device, VkDescripto
     auto result = vk_allocate_descriptor_set({
         .device = device,
         .pool = pool,
-        .set_layout = set_layout
+        .set_layout = set_layout.handle
     });
 
     return result;
