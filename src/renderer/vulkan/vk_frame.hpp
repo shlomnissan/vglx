@@ -35,11 +35,17 @@ struct VKFrame {
 
     VulkanBuffer camera_buffer;
 
+    VkDescriptorSet camera_descriptor_set {VK_NULL_HANDLE};
+
     std::vector<std::shared_ptr<VulkanBuffer>> buffers;
 
     bool has_uploads {false};
 
+    auto GetCameraDescriptorSet(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet>;
+
     auto PrepareUploads() -> void;
+
+    auto Reset(const VulkanDevice& device) -> VulkanResult<void>;
 
     auto Destroy(const VulkanDevice& device) -> void;
 };

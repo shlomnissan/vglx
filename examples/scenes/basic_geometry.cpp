@@ -7,12 +7,12 @@
 
 #include "example_runner.hpp"
 
-struct ClipSpaceCamera : vglx::Camera {
-    auto OnResize(int, int) -> void override {}
-};
-
 auto main() -> int {
     using vglx::BufferAttribute;
+
+    auto camera = vglx::PerspectiveCamera::Create({
+        .aspect = static_cast<float>(kWindowWidth) / static_cast<float>(kWindowHeight)
+    });
 
     auto triangle = vglx::Geometry::Create();
 
@@ -20,9 +20,9 @@ auto main() -> int {
         .name = BufferAttribute::kPosition,
         .format = BufferAttribute::Format::Float32x3
     }, {
-        -0.50f,  0.5f, 0.0f,
-        -0.85f, -0.5f, 0.0f,
-        -0.15f, -0.5f, 0.0f
+        -0.5f,  0.35f, 0.0f,
+        -0.9f, -0.35f, 0.0f,
+        -0.1f, -0.35f, 0.0f
     }));
 
     triangle->AddAttribute(BufferAttribute::Create({
@@ -40,10 +40,10 @@ auto main() -> int {
         .name = BufferAttribute::kPosition,
         .format = BufferAttribute::Format::Float32x3
     }, {
-        0.15f,  0.5f, 0.0f,
-        0.15f, -0.5f, 0.0f,
-        0.85f, -0.5f, 0.0f,
-        0.85f,  0.5f, 0.0f
+        0.15f,  0.35f, 0.0f,
+        0.15f, -0.35f, 0.0f,
+        0.85f, -0.35f, 0.0f,
+        0.85f,  0.35f, 0.0f
     }));
 
     quad->AddAttribute(BufferAttribute::Create({
@@ -63,7 +63,7 @@ auto main() -> int {
     scene->Add(vglx::Mesh::Create(triangle, material));
     scene->Add(vglx::Mesh::Create(quad, material));
 
-    auto camera = ClipSpaceCamera {};
+    scene->Add(vglx::OrbitControls::Create(camera.get(), {.radius = 1.5f}));
 
-    return run_example(scene.get(), &camera, {.window_title = "Basic Geometry"});
+    return run_example(scene.get(), camera.get(), {.window_title = "Basic Geometry"});
 }

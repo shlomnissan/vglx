@@ -256,7 +256,19 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return std::unexpected(pipeline.error());
     }
 
+    auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, program.value()->set_layouts[0]);
+    if (!camera_descriptor_set.has_value()) {
+        return std::unexpected(camera_descriptor_set.error());
+    }
+
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+
+    vk_command_bind_descriptor_set({
+        .command_buffer = cmd,
+        .pipeline_layout = program.value()->pipeline_layout,
+        .descriptor_set = camera_descriptor_set.value(),
+        .set_index = 0
+    });
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
@@ -314,11 +326,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
     }
 
-    frames_[current_frame_].buffer_allocator.Reset();
-    frames_[current_frame_].buffers.clear();
-    frames_[current_frame_].has_uploads = false;
-
-    if (auto result = frames_[current_frame_].descriptor_allocator.Reset(device_); !result.has_value()) {
+    if (auto result = frames_[current_frame_].Reset(device_); !result.has_value()) {
         return fail(result.error().message);
     }
 

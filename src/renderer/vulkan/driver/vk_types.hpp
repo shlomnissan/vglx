@@ -90,6 +90,13 @@ struct VulkanParamsAllocateDescriptorSet {
     VkDescriptorSetLayout set_layout;
 };
 
+struct VulkanParamsBindDescriptorSet {
+    VkCommandBuffer command_buffer;
+    VkPipelineLayout pipeline_layout;
+    VkDescriptorSet descriptor_set;
+    uint32_t set_index;
+};
+
 struct VulkanParamsCopyBuffer {
     VkCommandBuffer command_buffer;
     VkBuffer src_buffer;

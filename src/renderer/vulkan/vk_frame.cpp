@@ -9,6 +9,8 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
+#include <array>
+
 namespace vglx {
 
 auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
@@ -33,9 +35,42 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
         Destroy(device);
         return std::unexpected(frame.error());
     }
+
     handles = frame.value();
 
     return {};
+}
+
+auto VKFrame::GetCameraDescriptorSet(const VulkanDevice& device, VkDescriptorSetLayout set_layout) -> VulkanResult<VkDescriptorSet> {
+    if (camera_descriptor_set != VK_NULL_HANDLE) {
+        return camera_descriptor_set;
+    }
+
+    auto descriptor_set = descriptor_allocator.Allocate(device, set_layout);
+    if (!descriptor_set.has_value()) {
+        return std::unexpected(descriptor_set.error());
+    }
+
+    camera_descriptor_set = descriptor_set.value();
+
+    const auto buffer_info = VkDescriptorBufferInfo {
+        .buffer = camera_buffer.handle,
+        .offset = 0,
+        .range = sizeof(Camera)
+    };
+
+    vk_update_descriptor_set(device, std::array {
+        VkWriteDescriptorSet {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = camera_descriptor_set,
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .pBufferInfo = &buffer_info
+        }
+    });
+
+    return camera_descriptor_set;
 }
 
 auto VKFrame::PrepareUploads() -> void {
@@ -60,6 +95,21 @@ auto VKFrame::PrepareUploads() -> void {
     has_uploads = true;
 }
 
+auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
+    buffer_allocator.Reset();
+    buffers.clear();
+    has_uploads = false;
+
+    auto result = descriptor_allocator.Reset(device);
+    if (!result.has_value()) {
+        return std::unexpected(result.error());
+    }
+
+    camera_descriptor_set = VK_NULL_HANDLE;
+
+    return {};
+}
+
 auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_frame(device, handles);
     vk_destroy_buffer(device, camera_buffer);
@@ -68,6 +118,7 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     buffers.clear();
 
     descriptor_allocator.Destroy(device);
+    camera_descriptor_set = VK_NULL_HANDLE;
 
     has_uploads = false;
 }

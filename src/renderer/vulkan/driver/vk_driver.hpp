@@ -28,6 +28,8 @@ auto vk_allocate_descriptor_set(const VulkanParamsAllocateDescriptorSet& params)
 
 auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
+auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params) -> void;
+
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;

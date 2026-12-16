@@ -89,6 +89,19 @@ auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferU
     return {};
 }
 
+auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params) -> void {
+    vkCmdBindDescriptorSets(
+        params.command_buffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        params.pipeline_layout,
+        params.set_index,
+        1,
+        &params.descriptor_set,
+        0,
+        nullptr
+    );
+}
+
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void> {
     auto result = vkEndCommandBuffer(command_buffer);
     if (result != VK_SUCCESS) {
