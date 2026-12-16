@@ -258,9 +258,8 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
-    const auto& set_layouts = program.value()->set_layouts;
-    if (!set_layouts.empty() && set_layouts.front().counts.uniform_buffers > 0) {
-        auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, set_layouts[0]);
+    if (program.value()->uses_camera) {
+        auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, program.value()->set_layouts.front());
         if (!camera_descriptor_set.has_value()) {
             return std::unexpected(camera_descriptor_set.error());
         }

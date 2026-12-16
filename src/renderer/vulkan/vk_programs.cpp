@@ -76,6 +76,21 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
     return sets;
 }
 
+auto validate_camera_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
+    if (set.bindings.size() != 1) {
+        return vk_error("Camera set 0 requires exactly one binding");
+    }
+
+    const auto& binding = set.bindings.front();
+    if (binding.binding != 0 ||
+        binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
+        binding.descriptorCount != 1) {
+        return vk_error("Camera set 0 requires a single uniform buffer at binding 0");
+    }
+
+    return {};
+}
+
 auto destroy_program(const VulkanDevice& device, const VKProgram& program) -> void {
     vk_destroy_pipeline_layout(device, program.pipeline_layout);
     for (const auto& set_layout : program.set_layouts) {
@@ -98,9 +113,21 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     }
 
     auto program = VKProgram {.shaders = key};
-    program.set_layouts.reserve(sets->size());
+
+    if (!sets->empty() && !sets->front().bindings.empty()) {
+        auto& camera = sets->front();
+        auto result = validate_camera_layout(camera);
+        if (!result.has_value()) {
+            return std::unexpected(result.error());
+        }
+
+        camera.bindings.front().stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+        program.uses_camera = true;
+    }
 
     auto handles = std::vector<VkDescriptorSetLayout> {};
+    program.set_layouts.reserve(sets->size());
     handles.reserve(sets->size());
 
     for (const auto& set : sets.value()) {

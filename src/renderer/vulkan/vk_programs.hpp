@@ -42,6 +42,8 @@ struct VKProgram {
     std::vector<VKDescriptorSetLayout> set_layouts {};
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
+
+    bool uses_camera {false};
 };
 
 struct VKPrograms {
