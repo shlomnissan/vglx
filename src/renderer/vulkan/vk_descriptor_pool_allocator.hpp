@@ -8,13 +8,21 @@
 #pragma once
 
 #include "renderer/vulkan/driver/vk_types.hpp"
+#include "renderer/vulkan/vk_programs.hpp"
+
+#include <cstdint>
+#include <vector>
 
 namespace vglx {
 
-struct VKDescriptorSetLayout;
-
 struct VKDescriptorPoolAllocator {
-    VkDescriptorPool pool {VK_NULL_HANDLE};
+    struct PoolGroup {
+        VKDescriptorCounts counts;
+        std::vector<VkDescriptorPool> pools {};
+        uint32_t allocated {0};
+    };
+
+    std::vector<PoolGroup> groups {};
 
     VKDescriptorPoolAllocator() = default;
 
