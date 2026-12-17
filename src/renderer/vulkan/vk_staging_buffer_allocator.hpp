@@ -16,7 +16,7 @@
 
 namespace vglx {
 
-struct VKHostBufferAllocator {
+struct VKStagingBufferAllocator {
     struct Block {
         VulkanBuffer buffer {};
         VkDeviceSize write_offset {0};
@@ -34,13 +34,13 @@ struct VKHostBufferAllocator {
 
     uint32_t curr_block {0};
 
-    VKHostBufferAllocator() = default;
+    VKStagingBufferAllocator() = default;
 
-    VKHostBufferAllocator(const VKHostBufferAllocator&) = delete;
-    VKHostBufferAllocator(VKHostBufferAllocator&&) = delete;
+    VKStagingBufferAllocator(const VKStagingBufferAllocator&) = delete;
+    VKStagingBufferAllocator(VKStagingBufferAllocator&&) = delete;
 
-    auto operator=(const VKHostBufferAllocator&) -> VKHostBufferAllocator& = delete;
-    auto operator=(VKHostBufferAllocator&&) -> VKHostBufferAllocator& = delete;
+    auto operator=(const VKStagingBufferAllocator&) -> VKStagingBufferAllocator& = delete;
+    auto operator=(VKStagingBufferAllocator&&) -> VKStagingBufferAllocator& = delete;
 
     auto Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>>;
 
@@ -48,7 +48,7 @@ struct VKHostBufferAllocator {
 
     auto Destroy(const VulkanDevice& device) -> void;
 
-    ~VKHostBufferAllocator() = default;
+    ~VKStagingBufferAllocator() = default;
 };
 
 }

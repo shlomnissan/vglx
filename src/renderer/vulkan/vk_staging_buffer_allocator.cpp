@@ -5,7 +5,7 @@
 ===========================================================================
 */
 
-#include "renderer/vulkan/vk_host_buffer_allocator.hpp"
+#include "renderer/vulkan/vk_staging_buffer_allocator.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
@@ -13,14 +13,14 @@
 
 namespace vglx {
 
-auto VKHostBufferAllocator::Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>> {
+auto VKStagingBufferAllocator::Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>> {
     auto slices = std::vector<Slice> {};
 
     for (auto i = curr_block; !data.empty(); ++i) {
         if (i >= blocks.size()) {
             const auto result = vk_create_buffer({
                 .device = device,
-                .size = VKHostBufferAllocator::kBlockSize,
+                .size = VKStagingBufferAllocator::kBlockSize,
                 .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                 .allocation = {
                     .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
@@ -69,12 +69,12 @@ auto VKHostBufferAllocator::Write(const VulkanDevice& device, std::span<const st
     return slices;
 }
 
-auto VKHostBufferAllocator::Reset() -> void {
+auto VKStagingBufferAllocator::Reset() -> void {
     for (auto& block : blocks) block.write_offset = 0;
     curr_block = 0;
 }
 
-auto VKHostBufferAllocator::Destroy(const VulkanDevice& device) -> void {
+auto VKStagingBufferAllocator::Destroy(const VulkanDevice& device) -> void {
     for (auto& block : blocks) vk_destroy_buffer(device, block.buffer);
     blocks.clear();
     curr_block = 0;

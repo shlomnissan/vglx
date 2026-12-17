@@ -11,8 +11,8 @@
 
 #include "renderer/vulkan/driver/vk_types.hpp"
 
-#include "renderer/vulkan/vk_host_buffer_allocator.hpp"
 #include "renderer/vulkan/vk_descriptor_pool_allocator.hpp"
+#include "renderer/vulkan/vk_staging_buffer_allocator.hpp"
 
 #include <memory>
 #include <vector>
@@ -31,7 +31,7 @@ struct VKFrame {
 
     VulkanFrame handles;
 
-    VKHostBufferAllocator buffer_allocator;
+    VKStagingBufferAllocator staging_allocator;
 
     VKDescriptorPoolAllocator descriptor_allocator;
 

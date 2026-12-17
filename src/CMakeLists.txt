@@ -100,8 +100,6 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_frame.hpp"
     "renderer/vulkan/vk_geometry_buffers.cpp"
     "renderer/vulkan/vk_geometry_buffers.hpp"
-    "renderer/vulkan/vk_host_buffer_allocator.cpp"
-    "renderer/vulkan/vk_host_buffer_allocator.hpp"
     "renderer/vulkan/vk_pipelines.cpp"
     "renderer/vulkan/vk_pipelines.hpp"
     "renderer/vulkan/vk_programs.cpp"
@@ -110,6 +108,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_renderer_impl.hpp"
     "renderer/vulkan/vk_shaders.cpp"
     "renderer/vulkan/vk_shaders.hpp"
+    "renderer/vulkan/vk_staging_buffer_allocator.cpp"
+    "renderer/vulkan/vk_staging_buffer_allocator.hpp"
     "renderer/vulkan/vk_vma.cpp"
     "renderer/vulkan/vk_volk.cpp"
 )

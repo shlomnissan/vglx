@@ -96,7 +96,7 @@ auto VKFrame::PrepareUploads() -> void {
 }
 
 auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
-    buffer_allocator.Reset();
+    staging_allocator.Reset();
     buffers.clear();
     has_uploads = false;
 
@@ -114,7 +114,7 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_frame(device, handles);
     vk_destroy_buffer(device, camera_buffer);
 
-    buffer_allocator.Destroy(device);
+    staging_allocator.Destroy(device);
     buffers.clear();
 
     descriptor_allocator.Destroy(device);
