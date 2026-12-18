@@ -13,6 +13,7 @@
 
 #include "renderer/vulkan/vk_descriptor_pool_allocator.hpp"
 #include "renderer/vulkan/vk_staging_buffer_allocator.hpp"
+#include "renderer/vulkan/vk_uniform_buffer_allocator.hpp"
 
 #include <memory>
 #include <vector>
@@ -35,11 +36,13 @@ struct VKFrame {
 
     VKDescriptorPoolAllocator descriptor_allocator;
 
+    VKUniformBufferAllocator uniform_buffer_allocator;
+
     VulkanBuffer camera_buffer;
 
     VkDescriptorSet camera_descriptor_set {VK_NULL_HANDLE};
 
-    std::vector<std::shared_ptr<VulkanBuffer>> buffers;
+    std::vector<std::shared_ptr<VulkanBuffer>> retained_buffers;
 
     bool has_uploads {false};
 

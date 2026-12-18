@@ -72,7 +72,7 @@ auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> Vu
 auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
     auto it = cache.find(owner.UUID());
     if (it != cache.end() && it->second.version == version) {
-        frame.buffers.emplace_back(it->second.buffer);
+        frame.retained_buffers.emplace_back(it->second.buffer);
         return it->second.buffer;
     }
 
@@ -136,7 +136,7 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         it->second = entry;
     }
 
-    frame.buffers.emplace_back(shared_buffer);
+    frame.retained_buffers.emplace_back(shared_buffer);
 
     return shared_buffer;
 }

@@ -110,6 +110,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_shaders.hpp"
     "renderer/vulkan/vk_staging_buffer_allocator.cpp"
     "renderer/vulkan/vk_staging_buffer_allocator.hpp"
+    "renderer/vulkan/vk_uniform_buffer_allocator.cpp"
+    "renderer/vulkan/vk_uniform_buffer_allocator.hpp"
     "renderer/vulkan/vk_vma.cpp"
     "renderer/vulkan/vk_volk.cpp"
 )

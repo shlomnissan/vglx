@@ -75,7 +75,9 @@ auto VKStagingBufferAllocator::Reset() -> void {
 }
 
 auto VKStagingBufferAllocator::Destroy(const VulkanDevice& device) -> void {
-    for (auto& block : blocks) vk_destroy_buffer(device, block.buffer);
+    for (auto& block : blocks) {
+        vk_destroy_buffer(device, block.buffer);
+    }
     blocks.clear();
     curr_block = 0;
 }

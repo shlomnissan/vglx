@@ -38,6 +38,10 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
 
     handles = frame.value();
 
+    const auto& limits = device.device_properties.limits;
+    uniform_buffer_allocator.alignment = limits.minUniformBufferOffsetAlignment;
+    uniform_buffer_allocator.block_size = limits.maxUniformBufferRange;
+
     return {};
 }
 
@@ -97,7 +101,9 @@ auto VKFrame::PrepareUploads() -> void {
 
 auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
     staging_allocator.Reset();
-    buffers.clear();
+    uniform_buffer_allocator.Reset();
+
+    retained_buffers.clear();
     has_uploads = false;
 
     auto result = descriptor_allocator.Reset(device);
@@ -115,7 +121,9 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_buffer(device, camera_buffer);
 
     staging_allocator.Destroy(device);
-    buffers.clear();
+    uniform_buffer_allocator.Destroy(device);
+
+    retained_buffers.clear();
 
     descriptor_allocator.Destroy(device);
     camera_descriptor_set = VK_NULL_HANDLE;

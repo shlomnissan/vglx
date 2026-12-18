@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <glslang/Public/ShaderLang.h>
+
 #include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {

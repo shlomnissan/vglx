@@ -32,7 +32,7 @@ struct VKStagingBufferAllocator {
 
     std::vector<Block> blocks {};
 
-    uint32_t curr_block {0};
+    std::size_t curr_block {0};
 
     VKStagingBufferAllocator() = default;
 
