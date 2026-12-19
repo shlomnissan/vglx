@@ -14,22 +14,6 @@
 namespace vglx {
 
 auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
-    auto result = vk_create_buffer({
-        .device = device,
-        .size = sizeof(Camera),
-        .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        .allocation = {
-            .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-            .usage = VMA_MEMORY_USAGE_AUTO
-        }
-    });
-
-    if (!result.has_value()) {
-        return std::unexpected(result.error());
-    }
-
-    camera_buffer = result.value();
-
     auto frame = vk_create_frame(device);
     if (!frame.has_value()) {
         Destroy(device);
@@ -45,28 +29,30 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
     return {};
 }
 
-auto VKFrame::GetCameraDescriptorSet(const VulkanDevice& device, const VKDescriptorSetLayout& set_layout) -> VulkanResult<VkDescriptorSet> {
-    if (camera_descriptor_set != VK_NULL_HANDLE) {
-        return camera_descriptor_set;
-    }
+auto VKFrame::UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<void> {
+    auto descriptor_set = descriptor_allocator.Allocate(device, layout);
 
-    auto descriptor_set = descriptor_allocator.Allocate(device, set_layout);
     if (!descriptor_set.has_value()) {
         return std::unexpected(descriptor_set.error());
     }
 
-    camera_descriptor_set = descriptor_set.value();
+    auto slice = uniform_buffer_allocator.Write(device, std::as_bytes(std::span {&data, 1}));
+    if (!slice.has_value()) {
+        return std::unexpected(slice.error());
+    }
 
     const auto buffer_info = VkDescriptorBufferInfo {
-        .buffer = camera_buffer.handle,
-        .offset = 0,
-        .range = sizeof(Camera)
+        .buffer = slice.value().buffer,
+        .offset = slice.value().offset,
+        .range = slice.value().size
     };
+
+    scene_descriptor_set = descriptor_set.value();
 
     vk_update_descriptor_set(device, std::array {
         VkWriteDescriptorSet {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = camera_descriptor_set,
+            .dstSet = scene_descriptor_set,
             .dstBinding = 0,
             .descriptorCount = 1,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -74,7 +60,7 @@ auto VKFrame::GetCameraDescriptorSet(const VulkanDevice& device, const VKDescrip
         }
     });
 
-    return camera_descriptor_set;
+    return {};
 }
 
 auto VKFrame::PrepareUploads() -> void {
@@ -111,22 +97,21 @@ auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
         return std::unexpected(result.error());
     }
 
-    camera_descriptor_set = VK_NULL_HANDLE;
+    scene_descriptor_set = VK_NULL_HANDLE;
 
     return {};
 }
 
 auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_frame(device, handles);
-    vk_destroy_buffer(device, camera_buffer);
 
+    descriptor_allocator.Destroy(device);
     staging_allocator.Destroy(device);
     uniform_buffer_allocator.Destroy(device);
 
     retained_buffers.clear();
 
-    descriptor_allocator.Destroy(device);
-    camera_descriptor_set = VK_NULL_HANDLE;
+    scene_descriptor_set = VK_NULL_HANDLE;
 
     has_uploads = false;
 }

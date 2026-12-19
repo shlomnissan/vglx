@@ -10,6 +10,7 @@
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "utilities/logger.hpp"
+#include "utilities/assert.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -124,6 +125,11 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         }
     }
 
+    auto result = programs_.Initialize();
+    if (!result.has_value()) {
+        return fail(result.error().message);
+    }
+
     window_ = &window;
 
     limits_ = get_limits(device_);
@@ -141,16 +147,9 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
-    const auto camera_data = VKFrame::Camera {
+    auto result = frames_[current_frame_].UpdateSceneUniforms(device_, programs_.scene_layout, {
         .view = camera->view_matrix,
         .projection = camera->projection_matrix
-    };
-
-    auto result = vk_copy_to_buffer({
-        .device = device_,
-        .buffer = frames_[current_frame_].camera_buffer,
-        .data = std::as_bytes(std::span {&camera_data, 1}),
-        .offset = 0
     });
 
     if (!result.has_value()) {
@@ -259,16 +258,13 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
-    if (program.value()->uses_camera) {
-        auto camera_descriptor_set = frame.GetCameraDescriptorSet(device_, program.value()->set_layouts.front());
-        if (!camera_descriptor_set.has_value()) {
-            return std::unexpected(camera_descriptor_set.error());
-        }
+    if (program.value()->uses_scene_layout) {
+        VGLX_ASSERT(frame.scene_descriptor_set != VK_NULL_HANDLE, "Scene descriptor set must be set");
 
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
             .pipeline_layout = program.value()->pipeline_layout,
-            .descriptor_set = camera_descriptor_set.value(),
+            .descriptor_set = frame.scene_descriptor_set,
             .set_index = 0
         });
     }

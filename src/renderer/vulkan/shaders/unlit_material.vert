@@ -7,7 +7,7 @@ layout(location = 0) in vec3 a_Position;
     layout(location = 0) out vec3 v_Color;
 #endif
 
-layout(std140, set = 0, binding = 0) uniform ub_Camera {
+layout(std140, set = 0, binding = 0) uniform ub_Scene {
     mat4 u_View;
     mat4 u_Projection;
 };

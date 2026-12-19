@@ -8,6 +8,7 @@
 #pragma once
 
 #include "renderer/vulkan/driver/vk_types.hpp"
+
 #include "renderer/vulkan/vk_shaders.hpp"
 
 #include <cstdint>
@@ -39,17 +40,19 @@ struct VKDescriptorSetLayout {
 struct VKProgram {
     VKProgramKey shaders;
 
-    std::vector<VKDescriptorSetLayout> set_layouts {};
+    std::vector<VKDescriptorSetLayout> owned_set_layouts {};
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
 
-    bool uses_camera {false};
+    bool uses_scene_layout {false};
 };
 
 struct VKPrograms {
     const VulkanDevice& device;
 
     std::deque<VKProgram> cache {};
+
+    VKDescriptorSetLayout scene_layout {};
 
     explicit VKPrograms(const VulkanDevice& device) : device(device) {}
 
@@ -58,6 +61,8 @@ struct VKPrograms {
 
     auto operator=(const VKPrograms&) -> VKPrograms& = delete;
     auto operator=(VKPrograms&&) -> VKPrograms& = delete;
+
+    auto Initialize() -> VulkanResult<void>;
 
     auto GetProgram(const VKShader& vertex, const VKShader& fragment) -> VulkanResult<const VKProgram*>;
 
