@@ -1,5 +1,7 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
+#include <array>
+
 namespace vglx {
 
 auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<VulkanImage> {
@@ -86,6 +88,24 @@ auto vk_destroy_image_view(const VulkanDevice& device, VkImageView image_view) -
     if (image_view != VK_NULL_HANDLE) {
         vkDestroyImageView(device.handle, image_view, nullptr);
     }
+}
+
+auto vk_get_depth_image_format(const VulkanDevice& device) -> VulkanResult<VkFormat> {
+    auto candidates = std::array {
+        VK_FORMAT_D32_SFLOAT,
+        VK_FORMAT_D32_SFLOAT_S8_UINT,
+        VK_FORMAT_D24_UNORM_S8_UINT
+    };
+
+    for (auto format : candidates) {
+        auto properties = VkFormatProperties {};
+        vkGetPhysicalDeviceFormatProperties(device.adapter, format, &properties);
+        if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0) {
+            return format;
+        }
+    }
+
+    return vk_error("Depth image formats are not supported");
 }
 
 }

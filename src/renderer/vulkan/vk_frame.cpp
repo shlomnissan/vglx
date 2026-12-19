@@ -13,7 +13,7 @@
 
 namespace vglx {
 
-auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
+auto VKFrame::Initialize(const VulkanDevice& device, VkExtent2D extent) -> VulkanResult<void> {
     auto frame = vk_create_frame(device);
     if (!frame.has_value()) {
         Destroy(device);
@@ -22,9 +22,41 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
 
     handles = frame.value();
 
+    auto result = CreateDepthImage(device, extent);
+    if (!result.has_value()) {
+        return result;
+    }
+
     const auto& limits = device.device_properties.limits;
     uniform_buffer_allocator.alignment = limits.minUniformBufferOffsetAlignment;
     uniform_buffer_allocator.block_size = limits.maxUniformBufferRange;
+
+    return {};
+}
+
+auto VKFrame::CreateDepthImage(const VulkanDevice& device, VkExtent2D extent) -> VulkanResult<void> {
+    auto format = vk_get_depth_image_format(device);
+    if (!format.has_value()) {
+        return std::unexpected(format.error());
+    }
+
+    auto image = vk_create_image({
+        .device = device,
+        .extent = extent,
+        .format = format.value(),
+        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT
+    });
+
+    if (!image.has_value()) {
+        return std::unexpected(image.error());
+    }
+
+    if (depth_image.handle != VK_NULL_HANDLE) {
+        vk_destroy_image(device, depth_image);
+    }
+
+    depth_image = image.value();
 
     return {};
 }
@@ -104,6 +136,7 @@ auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
 
 auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_frame(device, handles);
+    vk_destroy_image(device, depth_image);
 
     descriptor_allocator.Destroy(device);
     staging_allocator.Destroy(device);

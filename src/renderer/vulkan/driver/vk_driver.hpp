@@ -104,6 +104,8 @@ auto vk_error(std::string message) -> std::unexpected<VulkanError>;
 
 auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCommandBuffer command_buffer) -> void;
 
+auto vk_get_depth_image_format(const VulkanDevice& device) -> VulkanResult<VkFormat>;
+
 auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> VulkanResult<VulkanPresentationResult>;
 
 auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> VulkanResult<void>;

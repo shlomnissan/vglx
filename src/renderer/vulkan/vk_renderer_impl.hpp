@@ -72,9 +72,9 @@ private:
 
     Window::Impl* window_ {nullptr};
 
+    VulkanDevice device_;
     VulkanInstance instance_;
     VulkanSurface surface_;
-    VulkanDevice device_;
     VulkanSwapchain swapchain_;
     VkExtent2D swapchain_requested_extent_ {};
     VKGeometryBuffers geometry_buffers_ {device_};

@@ -119,7 +119,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     swapchain_requested_extent_ = framebuffer_extent;
 
     for (auto& frame : frames_) {
-        auto result = frame.Initialize(device_);
+        auto result = frame.Initialize(device_, swapchain_.extent);
         if (!result.has_value()) {
             return fail(result.error().message);
         }
@@ -346,6 +346,13 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         vk_destroy_swapchain(device_, swapchain_);
         swapchain_ = std::move(*swapchain.value());
         swapchain_requested_extent_ = framebuffer_extent;
+
+        for (auto& frame : frames_) {
+            auto result = frame.CreateDepthImage(device_, swapchain_.extent);
+            if (!result.has_value()) {
+                return fail(result.error().message);
+            }
+        }
 
         recreate_swapchain_ = false;
     }
