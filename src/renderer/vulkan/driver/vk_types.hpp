@@ -29,6 +29,7 @@ struct VKPipelineProperties {
     const VKProgram* program;
     VkFormat color_format {VK_FORMAT_UNDEFINED};
     VkFormat depth_format {VK_FORMAT_UNDEFINED};
+    VkCullModeFlags cull_mode {VK_CULL_MODE_BACK_BIT};
     bool depth_test {false};
     bool depth_write {false};
     VkCompareOp depth_compare_op {VK_COMPARE_OP_ALWAYS};

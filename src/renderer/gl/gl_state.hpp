@@ -28,7 +28,7 @@ public:
 
     auto SetDepthWrites(bool enabled) -> void;
 
-    auto SetPolygonOffset(float factor, float units) -> void;
+    auto SetPolygonOffset(const Material& material) -> void;
 
     auto SetViewport(int x, int y, int width, int height) const -> void;
 

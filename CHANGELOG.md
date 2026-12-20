@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- Material depth bias accessor for checking whether a material uses polygon offset
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

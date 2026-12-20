@@ -19,7 +19,7 @@ auto GLState::ProcessMaterial(const Material* material) -> void {
     SetBlending(!material->transparent ? Material::Blending::None : material->blending);
     SetDepthFunction(material->depth);
     SetDepthTest(material->depth_test);
-    SetPolygonOffset(material->polygon_offset_factor, material->polygon_offset_units);
+    SetPolygonOffset(*material);
     SetSide(material->side);
 }
 
@@ -78,10 +78,10 @@ auto GLState::UseProgram(unsigned int program_id) -> void {
     }
 }
 
-auto GLState::SetPolygonOffset(float factor, float units) -> void {
-    if (factor != 0.0f || units != 0.0f) {
+auto GLState::SetPolygonOffset(const Material& material) -> void {
+    if (material.HasDepthBias()) {
         Enable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(factor, units);
+        glPolygonOffset(material.polygon_offset_factor, material.polygon_offset_units);
     } else {
         Disable(GL_POLYGON_OFFSET_FILL);
     }
@@ -142,7 +142,7 @@ auto GLState::SetClearColor(const Color& color) -> void {
 auto GLState::Reset() -> void {
     SetSide(Material::Side::TwoSided);
     SetDepthTest(false);
-    SetPolygonOffset(0.0f, 0.0f);
+    Disable(GL_POLYGON_OFFSET_FILL);
     SetBlending(Material::Blending::None);
     SetDepthFunction(Material::Depth::LessEqual);
 

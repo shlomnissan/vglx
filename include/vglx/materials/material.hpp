@@ -125,6 +125,11 @@ public:
     /// @brief @ref Depth function used for depth testing.
     Depth depth {Depth::LessEqual};
 
+    /// @brief Returns true if either polygon offset parameter is nonzero.
+    [[nodiscard]] auto HasDepthBias() const -> bool {
+        return polygon_offset_factor != 0.0f || polygon_offset_units != 0.0f;
+    }
+
     /**
      * @brief Identifies the concrete @ref Material::Type "Material::Type" of this material.
      */

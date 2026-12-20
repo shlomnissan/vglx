@@ -29,6 +29,16 @@ namespace vglx {
 
 namespace {
 
+auto get_cull_mode(Material::Side side) -> VkCullModeFlags {
+    using enum Material::Side;
+    switch (side) {
+        case Front: return VK_CULL_MODE_BACK_BIT;
+        case Back: return VK_CULL_MODE_FRONT_BIT;
+        case TwoSided: return VK_CULL_MODE_NONE;
+    }
+    VGLX_UNREACHABLE();
+}
+
 auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
     using enum Material::Depth;
     switch (depth) {
@@ -266,6 +276,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         .program = program.value(),
         .color_format = swapchain_.format,
         .depth_format = frame.depth_image.format,
+        .cull_mode = get_cull_mode(material->side),
         .depth_test = material->depth_test,
         .depth_write = material->depth_test && !material->transparent,
         .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS
@@ -276,6 +287,12 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+
+    const auto depth_bias = material->HasDepthBias();
+    vkCmdSetDepthBiasEnable(cmd, depth_bias);
+    if (depth_bias) {
+        vkCmdSetDepthBias(cmd,material->polygon_offset_units, 0.0f, material->polygon_offset_factor);
+    }
 
     if (program.value()->uses_scene_layout) {
         VGLX_ASSERT(frame.scene_descriptor_set != VK_NULL_HANDLE, "Scene descriptor set must be set");
