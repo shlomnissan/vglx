@@ -19,7 +19,7 @@ auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<Vulk
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
     };
 
-    auto image = VulkanImage {};
+    auto image = VulkanImage {.format = params.format};
 
     auto result = vmaCreateImage(
         params.device.allocator,
@@ -93,8 +93,7 @@ auto vk_destroy_image_view(const VulkanDevice& device, VkImageView image_view) -
 auto vk_get_depth_image_format(const VulkanDevice& device) -> VulkanResult<VkFormat> {
     auto candidates = std::array {
         VK_FORMAT_D32_SFLOAT,
-        VK_FORMAT_D32_SFLOAT_S8_UINT,
-        VK_FORMAT_D24_UNORM_S8_UINT
+        VK_FORMAT_X8_D24_UNORM_PACK32
     };
 
     for (auto format : candidates) {

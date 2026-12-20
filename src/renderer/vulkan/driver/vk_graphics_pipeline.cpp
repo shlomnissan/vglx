@@ -13,24 +13,25 @@
 
 namespace vglx {
 
-auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VkPipeline> {
+auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& properties) -> VulkanResult<VkPipeline> {
+    const auto& program = *properties.program;
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = params.program.shaders.vertex->handle,
+            .module = program.shaders.vertex->handle,
             .pName = "main"
         },
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = params.program.shaders.fragment->handle,
+            .module = program.shaders.fragment->handle,
             .pName = "main"
         }
     };
 
-    const auto& vertex_input_bindings = params.program.shaders.vertex->vertex_bindings;
-    const auto& vertex_input_attributes = params.program.shaders.vertex->vertex_descriptions;
+    const auto& vertex_input_bindings = program.shaders.vertex->vertex_bindings;
+    const auto& vertex_input_attributes = program.shaders.vertex->vertex_descriptions;
 
     auto vertex_input = VkPipelineVertexInputStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -65,8 +66,15 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
 
     auto multisample = VkPipelineMultisampleStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = params.sample_count,
+        .rasterizationSamples = properties.sample_count,
         .sampleShadingEnable = VK_FALSE
+    };
+
+    auto depth_stencil = VkPipelineDepthStencilStateCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = properties.depth_test,
+        .depthWriteEnable = properties.depth_write,
+        .depthCompareOp = properties.depth_compare_op
     };
 
     auto color_blend_attachment = VkPipelineColorBlendAttachmentState {
@@ -99,7 +107,8 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
     auto rendering = VkPipelineRenderingCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
         .colorAttachmentCount = 1,
-        .pColorAttachmentFormats = &params.color_format
+        .pColorAttachmentFormats = &properties.color_format,
+        .depthAttachmentFormat = properties.depth_format
     };
 
     auto pipeline = VkPipeline {VK_NULL_HANDLE};
@@ -114,19 +123,20 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         .pViewportState = &viewport,
         .pRasterizationState = &rasterization,
         .pMultisampleState = &multisample,
+        .pDepthStencilState = &depth_stencil,
         .pColorBlendState = &color_blend,
         .pDynamicState = &dynamic_state,
-        .layout = params.program.pipeline_layout,
+        .layout = program.pipeline_layout,
         .renderPass = VK_NULL_HANDLE,
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
         .basePipelineIndex = -1
     };
 
-    auto result = vkCreateGraphicsPipelines(params.device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline);
+    auto result = vkCreateGraphicsPipelines(device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline);
 
     if (result != VK_SUCCESS) {
-        vk_destroy_pipeline(params.device, pipeline);
+        vk_destroy_pipeline(device, pipeline);
         return vk_error(result, "Failed to create pipeline");
     }
 

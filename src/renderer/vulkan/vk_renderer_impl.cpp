@@ -29,6 +29,20 @@ namespace vglx {
 
 namespace {
 
+auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
+    using enum Material::Depth;
+    switch (depth) {
+        case Less: return VK_COMPARE_OP_LESS;
+        case Equal: return VK_COMPARE_OP_EQUAL;
+        case LessEqual: return VK_COMPARE_OP_LESS_OR_EQUAL;
+        case Greater: return VK_COMPARE_OP_GREATER;
+        case GreaterEqual: return VK_COMPARE_OP_GREATER_OR_EQUAL;
+        case Always: return VK_COMPARE_OP_ALWAYS;
+        case Never: return VK_COMPARE_OP_NEVER;
+    }
+    VGLX_UNREACHABLE();
+}
+
 auto get_limits(const VulkanDevice& device) -> Renderer::Limits {
     const auto& limits = device.device_properties.limits;
 
@@ -247,9 +261,14 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
+    const auto material = renderable.GetMaterial();
     auto pipeline = pipelines_.GetPipeline({
         .program = program.value(),
-        .color_format = swapchain_.format
+        .color_format = swapchain_.format,
+        .depth_format = frame.depth_image.format,
+        .depth_test = material->depth_test,
+        .depth_write = material->depth_test && !material->transparent,
+        .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS
     });
 
     if (!pipeline.has_value()) {
@@ -378,6 +397,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     auto& image = swapchain_.images[*next_image.value()];
+    auto& depth_image = frames_[current_frame_].depth_image;
     auto command_buffer = frame.draw_command_buffer;
 
     vk_command_transition_image_layout({
@@ -390,7 +410,17 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
     });
 
-    auto attachment = VkRenderingAttachmentInfo {
+    vk_command_transition_image_layout({
+        .image = depth_image.handle,
+        .command_buffer = command_buffer,
+        .old_layout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .new_layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .dst_stage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+        .dst_access = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .aspect_mask = VK_IMAGE_ASPECT_DEPTH_BIT
+    });
+
+    auto color_attachment = VkRenderingAttachmentInfo {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = image.view,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -406,6 +436,15 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         }
     };
 
+    auto depth_attachment = VkRenderingAttachmentInfo {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = depth_image.view,
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .clearValue = {.depthStencil = {.depth = 1.0f}}
+    };
+
     auto rendering_info = VkRenderingInfo {
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
         .renderArea = {
@@ -414,7 +453,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         },
         .layerCount = 1,
         .colorAttachmentCount = 1,
-        .pColorAttachments = &attachment
+        .pColorAttachments = &color_attachment,
+        .pDepthAttachment = &depth_attachment
     };
 
     vkCmdBeginRendering(command_buffer, &rendering_info);

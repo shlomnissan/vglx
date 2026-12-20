@@ -25,6 +25,18 @@ constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
 struct VKProgram;
 
+struct VKPipelineProperties {
+    const VKProgram* program;
+    VkFormat color_format {VK_FORMAT_UNDEFINED};
+    VkFormat depth_format {VK_FORMAT_UNDEFINED};
+    bool depth_test {false};
+    bool depth_write {false};
+    VkCompareOp depth_compare_op {VK_COMPARE_OP_ALWAYS};
+    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+
+    auto operator==(const VKPipelineProperties&) const -> bool = default;
+};
+
 struct VulkanBuffer {
     VkBuffer handle {VK_NULL_HANDLE};
     VkDeviceSize size {0u};
@@ -77,6 +89,7 @@ struct VulkanImage {
     VkImage handle {VK_NULL_HANDLE};
     VkImageView view {VK_NULL_HANDLE};
     VmaAllocation allocation {VK_NULL_HANDLE};
+    VkFormat format {VK_FORMAT_UNDEFINED};
 };
 
 struct VulkanInstance {
@@ -142,13 +155,6 @@ struct VulkanParamsCreateImageView {
     VkFormat format;
     VkImageAspectFlags aspect_flags {VK_IMAGE_ASPECT_COLOR_BIT};
     uint32_t mip_levels {1};
-};
-
-struct VulkanParamsCreatePipeline {
-    const VulkanDevice& device;
-    const VKProgram& program;
-    VkFormat color_format;
-    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
 };
 
 struct VulkanParamsCreatePipelineLayout {

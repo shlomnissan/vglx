@@ -20,9 +20,9 @@ auto main() -> int {
         .name = BufferAttribute::kPosition,
         .format = BufferAttribute::Format::Float32x3
     }, {
-        -0.5f,  0.35f, 0.0f,
-        -0.9f, -0.35f, 0.0f,
-        -0.1f, -0.35f, 0.0f
+        -0.2f,  0.35f, 0.0f,
+        -0.6f, -0.35f, 0.0f,
+         0.2f, -0.35f, 0.0f
     }));
 
     triangle->AddAttribute(BufferAttribute::Create({
@@ -40,10 +40,10 @@ auto main() -> int {
         .name = BufferAttribute::kPosition,
         .format = BufferAttribute::Format::Float32x3
     }, {
-        0.15f,  0.35f, 0.0f,
-        0.15f, -0.35f, 0.0f,
-        0.85f, -0.35f, 0.0f,
-        0.85f,  0.35f, 0.0f
+        -0.2f,  0.25f, -0.15f,
+        -0.2f, -0.45f, -0.15f,
+         0.5f, -0.45f, -0.15f,
+         0.5f,  0.25f, -0.15f
     }));
 
     quad->AddAttribute(BufferAttribute::Create({

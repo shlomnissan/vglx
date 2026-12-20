@@ -19,12 +19,7 @@ auto VKPipelines::GetPipeline(const VKPipelineProperties& properties) -> VulkanR
         return it->second;
     }
 
-    auto pipeline = vk_create_pipeline({
-        .device = device,
-        .program = *properties.program,
-        .color_format = properties.color_format,
-        .sample_count = properties.sample_count
-    });
+    auto pipeline = vk_create_pipeline(device, properties);
 
     if (pipeline.has_value()) {
         cache.emplace_back(properties, pipeline.value());

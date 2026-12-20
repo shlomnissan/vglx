@@ -14,14 +14,6 @@
 
 namespace vglx {
 
-struct VKPipelineProperties {
-    const VKProgram* program;
-    VkFormat color_format;
-    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
-
-    auto operator==(const VKPipelineProperties&) const -> bool = default;
-};
-
 struct VKPipelines {
     const VulkanDevice& device;
 
