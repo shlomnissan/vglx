@@ -3,7 +3,7 @@
 layout: home
 
 hero:
-  text: Cross-Platform 3D<br/>Rendering Engine
+  text: Real-Time 3D<br/>Graphics Engine
   tagline: Built for performance in modern C++.<br/>Runs natively on Windows, macOS and Linux.
   actions:
     - theme: brand
