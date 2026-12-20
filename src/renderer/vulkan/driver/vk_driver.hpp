@@ -106,6 +106,8 @@ auto vk_free_command_buffer(const VulkanDevice& device, VkCommandPool pool, VkCo
 
 auto vk_get_depth_image_format(const VulkanDevice& device) -> VulkanResult<VkFormat>;
 
+auto vk_get_attachment_sample_counts(const VulkanDevice& device, VkFormat color_format, VkFormat depth_format) -> VulkanResult<VkSampleCountFlags>;
+
 auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, uint32_t image_idx) -> VulkanResult<VulkanPresentationResult>;
 
 auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> VulkanResult<void>;

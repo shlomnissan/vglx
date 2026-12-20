@@ -77,6 +77,7 @@ private:
     VulkanSurface surface_;
     VulkanSwapchain swapchain_;
     VkExtent2D swapchain_requested_extent_ {};
+    VkSampleCountFlagBits sample_count_ {VK_SAMPLE_COUNT_1_BIT};
     VKGeometryBuffers geometry_buffers_ {device_};
     VKShaders shaders_ {device_};
     VKPrograms programs_ {device_};
@@ -96,6 +97,8 @@ private:
     uint8_t current_frame_ {0};
 
     bool recreate_swapchain_ {false};
+
+    auto CreateFrameAttachments() -> VulkanResult<void>;
 
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 

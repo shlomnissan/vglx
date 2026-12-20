@@ -1,6 +1,7 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <array>
+#include <utility>
 
 namespace vglx {
 
@@ -105,6 +106,38 @@ auto vk_get_depth_image_format(const VulkanDevice& device) -> VulkanResult<VkFor
     }
 
     return vk_error("Depth image formats are not supported");
+}
+
+auto vk_get_attachment_sample_counts(const VulkanDevice& device, VkFormat color_format, VkFormat depth_format) -> VulkanResult<VkSampleCountFlags> {
+    auto supported = ~VkSampleCountFlags {0};
+
+    for (auto [format, usage] : {
+        std::pair {color_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT},
+        std::pair {depth_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT}
+    }) {
+        auto properties = VkImageFormatProperties {};
+        auto result = vkGetPhysicalDeviceImageFormatProperties(
+            device.adapter,
+            format,
+            VK_IMAGE_TYPE_2D,
+            VK_IMAGE_TILING_OPTIMAL,
+            usage,
+            0,
+            &properties
+        );
+
+        if (result == VK_ERROR_FORMAT_NOT_SUPPORTED) {
+            return VK_SAMPLE_COUNT_1_BIT;
+        }
+
+        if (result != VK_SUCCESS) {
+            return vk_error(result, "Failed to query attachment sample counts");
+        }
+
+        supported &= properties.sampleCounts;
+    }
+
+    return supported;
 }
 
 }

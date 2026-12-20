@@ -53,12 +53,8 @@ auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
     VGLX_UNREACHABLE();
 }
 
-auto get_limits(const VulkanDevice& device) -> Renderer::Limits {
+auto get_limits(const VulkanDevice& device, VkSampleCountFlags sample_counts) -> Renderer::Limits {
     const auto& limits = device.device_properties.limits;
-
-    const auto sample_counts = limits.framebufferColorSampleCounts &
-                               limits.framebufferDepthSampleCounts &
-                               limits.framebufferStencilSampleCounts;
 
     const auto texture_units = std::min({
         limits.maxPerStageDescriptorSamplers, limits.maxPerStageDescriptorSampledImages,
@@ -143,26 +139,59 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     swapchain_requested_extent_ = framebuffer_extent;
 
     for (auto& frame : frames_) {
-        auto result = frame.Initialize(device_, swapchain_.extent);
-        if (!result.has_value()) {
-            return fail(result.error().message);
-        }
+        auto result = frame.Initialize(device_);
+        if (!result.has_value()) return fail(result.error().message);
     }
 
-    auto result = programs_.Initialize();
+    auto result = CreateFrameAttachments();
+    if (!result.has_value()) return fail(result.error().message);
+
+    result = programs_.Initialize();
     if (!result.has_value()) {
         return fail(result.error().message);
     }
 
     window_ = &window;
 
-    limits_ = get_limits(device_);
     info_ = get_driver_info(device_);
 
     Logger::Log(LogLevel::Info, "Vendor: {}", info_.vendor);
     Logger::Log(LogLevel::Info, "Renderer: {}", info_.renderer);
     Logger::Log(LogLevel::Info, "Version: {}", info_.version);
     Logger::Log(LogLevel::Info, "GLSL Version: {}", info_.glsl_version);
+
+    return {};
+}
+
+auto Renderer::Impl::CreateFrameAttachments() -> VulkanResult<void> {
+    auto depth_format = vk_get_depth_image_format(device_);
+    if (!depth_format.has_value()) {
+        return std::unexpected(depth_format.error());
+    }
+
+    auto supported = vk_get_attachment_sample_counts(device_, swapchain_.format, depth_format.value());
+    if (!supported.has_value()) {
+        return std::unexpected(supported.error());
+    }
+
+    auto samples = VK_SAMPLE_COUNT_1_BIT;
+    for (int count = VK_SAMPLE_COUNT_64_BIT; count > 1; count /= 2) {
+        if (count <= params_.sample_count && (supported.value() & count) != 0) {
+            samples = static_cast<VkSampleCountFlagBits>(count);
+            break;
+        }
+    }
+
+    for (auto& frame : frames_) {
+        auto result = frame.CreateColorAttachment(device_, swapchain_.extent, swapchain_.format, samples);
+        if (!result.has_value()) return result;
+
+        result = frame.CreateDepthAttachment(device_, swapchain_.extent, depth_format.value(), samples);
+        if (!result.has_value()) return result;
+    }
+
+    sample_count_ = samples;
+    limits_ = get_limits(device_, supported.value());
 
     return {};
 }
@@ -275,11 +304,12 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto pipeline = pipelines_.GetPipeline({
         .program = program.value(),
         .color_format = swapchain_.format,
-        .depth_format = frame.depth_image.format,
+        .depth_format = frame.depth_attachment.format,
         .cull_mode = get_cull_mode(material->side),
         .depth_test = material->depth_test,
         .depth_write = material->depth_test && !material->transparent,
-        .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS
+        .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS,
+        .sample_count = sample_count_
     });
 
     if (!pipeline.has_value()) {
@@ -383,12 +413,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         swapchain_ = std::move(*swapchain.value());
         swapchain_requested_extent_ = framebuffer_extent;
 
-        for (auto& frame : frames_) {
-            auto result = frame.CreateDepthImage(device_, swapchain_.extent);
-            if (!result.has_value()) {
-                return fail(result.error().message);
-            }
-        }
+        auto attachments = CreateFrameAttachments();
+        if (!attachments.has_value()) return fail(attachments.error().message);
 
         recreate_swapchain_ = false;
     }
@@ -414,7 +440,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     auto& image = swapchain_.images[*next_image.value()];
-    auto& depth_image = frames_[current_frame_].depth_image;
+    const auto& frame_color = frames_[current_frame_].color_attachment;
+    const auto use_msaa = sample_count_ != VK_SAMPLE_COUNT_1_BIT;
     auto command_buffer = frame.draw_command_buffer;
 
     vk_command_transition_image_layout({
@@ -427,8 +454,18 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .dst_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
     });
 
+    if (use_msaa) {
+        vk_command_transition_image_layout({
+            .image = frame_color.handle,
+            .command_buffer = command_buffer,
+            .new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .dst_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dst_access = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+        });
+    }
+
     vk_command_transition_image_layout({
-        .image = depth_image.handle,
+        .image = frames_[current_frame_].depth_attachment.handle,
         .command_buffer = command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_UNDEFINED,
         .new_layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
@@ -439,10 +476,13 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto color_attachment = VkRenderingAttachmentInfo {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = image.view,
+        .imageView = use_msaa ? frame_color.view : image.view,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .resolveMode = use_msaa ? VK_RESOLVE_MODE_AVERAGE_BIT : VK_RESOLVE_MODE_NONE,
+        .resolveImageView = use_msaa ? image.view : VK_NULL_HANDLE,
+        .resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .storeOp = use_msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE,
         .clearValue = {
             .color = {.float32 = {
                 params_.clear_color.r,
@@ -455,7 +495,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto depth_attachment = VkRenderingAttachmentInfo {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = depth_image.view,
+        .imageView = frames_[current_frame_].depth_attachment.view,
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,

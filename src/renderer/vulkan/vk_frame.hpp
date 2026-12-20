@@ -26,7 +26,9 @@ namespace vglx {
 struct VKFrame {
     VulkanFrame handles;
 
-    VulkanImage depth_image;
+    VulkanImage color_attachment;
+
+    VulkanImage depth_attachment;
 
     VKStagingBufferAllocator staging_allocator;
 
@@ -40,9 +42,11 @@ struct VKFrame {
 
     bool has_uploads {false};
 
-    auto Initialize(const VulkanDevice& device, VkExtent2D extent) -> VulkanResult<void>;
+    auto Initialize(const VulkanDevice& device) -> VulkanResult<void>;
 
-    auto CreateDepthImage(const VulkanDevice& device, VkExtent2D extent) -> VulkanResult<void>;
+    auto CreateColorAttachment(const VulkanDevice& device, VkExtent2D extent, VkFormat format, VkSampleCountFlagBits samples) -> VulkanResult<void>;
+
+    auto CreateDepthAttachment(const VulkanDevice& device, VkExtent2D extent, VkFormat format, VkSampleCountFlagBits samples) -> VulkanResult<void>;
 
     auto UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<void>;
 
