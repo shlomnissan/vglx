@@ -213,6 +213,9 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
     auto drawn = std::size_t {0};
     for (auto* renderable : render_lists_.Opaque()) {
+        const auto mirrored = renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored;
+        vkCmdSetFrontFace(cmd, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+
         auto result = RenderObject(cmd, *renderable, scene_set.value());
         if (!result.has_value()) {
             auto error = result.error();

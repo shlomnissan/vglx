@@ -192,6 +192,9 @@ public:
      */
     [[nodiscard]] auto GetCachedWorldTransform() const -> const Matrix4&;
 
+    /// @brief Returns whether the cached world transform reverses triangle winding.
+    [[nodiscard]] auto IsCachedWorldTransformMirrored() const -> bool;
+
     /**
      * @brief Returns the node’s world transform matrix.
      *

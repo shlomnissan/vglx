@@ -7,10 +7,13 @@
 
 #include "vglx/cameras/camera.hpp"
 
+#include "vglx/math/matrix3.hpp"
+
 namespace vglx {
 
 auto Camera::UpdateViewMatrix() -> void {
-    this->view_matrix = Inverse(GetWorldTransform());
+    view_matrix = Inverse(GetWorldTransform());
+    view_mirrored = Determinant(Matrix3 {view_matrix}) < 0.0f;
 }
 
 auto Camera::GetFrustum() -> Frustum {

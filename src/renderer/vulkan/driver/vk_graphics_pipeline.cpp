@@ -59,7 +59,6 @@ auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& 
         .rasterizerDiscardEnable = VK_FALSE,
         .polygonMode = VK_POLYGON_MODE_FILL,
         .cullMode = properties.cull_mode,
-        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
         .lineWidth = 1.0f
     };
 
@@ -95,6 +94,7 @@ auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& 
     auto dynamic_states = std::array {
         VK_DYNAMIC_STATE_VIEWPORT,
         VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_FRONT_FACE,
         VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
         VK_DYNAMIC_STATE_DEPTH_BIAS
     };

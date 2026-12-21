@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <test_helpers.hpp>
 
+#include <vglx/cameras/perspective_camera.hpp>
 #include <vglx/math/utilities.hpp>
 #include <vglx/scene/node.hpp>
 #include <vglx/scene/scene.hpp>
@@ -173,6 +174,52 @@ TEST(Node, UpdateTransformsPropagateToCleanChildren) {
         0.0f, 0.0f, 1.0f, 0.0f,
         0.0f, 0.0f, 0.0f, 1.0f
     });
+}
+
+TEST(Node, CachedMirroringTracksWorldTransform) {
+    auto parent = vglx::Node::Create();
+    auto child = parent->Add(vglx::Node::Create());
+
+    parent->transform.SetScale({-2.0f, 1.0f, 1.0f});
+    parent->UpdateTransformHierarchy();
+    EXPECT_TRUE(child->IsCachedWorldTransformMirrored());
+
+    child->transform.SetScale({1.0f, -3.0f, 1.0f});
+    EXPECT_TRUE(child->IsCachedWorldTransformMirrored());
+
+    parent->UpdateTransformHierarchy();
+    EXPECT_FALSE(child->IsCachedWorldTransformMirrored());
+
+    parent->transform.SetScale(1.0f);
+    parent->UpdateTransformHierarchy();
+    EXPECT_TRUE(child->IsCachedWorldTransformMirrored());
+}
+
+TEST(Node, CameraViewMirroringTracksParentWithoutHierarchyUpdate) {
+    auto parent = vglx::Node::Create();
+    auto* camera = parent->Add(vglx::PerspectiveCamera::Create());
+    EXPECT_FALSE(camera->view_mirrored);
+
+    parent->transform.SetScale({-1.0f, 1.0f, 1.0f});
+    camera->UpdateViewMatrix();
+    EXPECT_TRUE(camera->view_mirrored);
+
+    camera->transform.SetScale({1.0f, -1.0f, 1.0f});
+    camera->UpdateViewMatrix();
+    EXPECT_FALSE(camera->view_mirrored);
+}
+
+TEST(Node, CleanNodeInheritsMirroringWhenAttached) {
+    auto parent = vglx::Node::Create();
+    parent->transform.SetScale({1.0f, 1.0f, -1.0f});
+    parent->UpdateTransformHierarchy();
+
+    auto child = vglx::Node::Create();
+    child->UpdateTransformHierarchy();
+    auto* attached = parent->Add(std::move(child));
+    parent->UpdateTransformHierarchy();
+
+    EXPECT_TRUE(attached->IsCachedWorldTransformMirrored());
 }
 
 TEST(Node, DisableTransformAutoUpdate) {

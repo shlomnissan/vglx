@@ -163,8 +163,11 @@ public:
     /**
      * @brief Sets the per-instance transform at the given index.
      *
+     * Face culling uses the mesh's winding for every instance. A mirrored
+     * per-instance transform reverses which faces a single-sided material shows.
+     *
      * @param idx Instance index.
-     * @param matrix A world-space transform matrix for the instance.
+     * @param matrix A transform matrix relative to the instanced mesh.
      */
     auto SetTransformAt(std::size_t idx, const Matrix4& matrix) -> void;
 

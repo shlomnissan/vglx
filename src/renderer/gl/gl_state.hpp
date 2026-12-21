@@ -18,6 +18,8 @@ class GLState {
 public:
     auto SetSide(Material::Side side) -> void;
 
+    auto SetFrontFace(bool clockwise) -> void;
+
     auto SetBlending(Material::Blending blending) -> void;
 
     auto SetDepthFunction(Material::Depth depth) -> void;
@@ -50,6 +52,8 @@ private:
     Color curr_clear_color_ {0.0f, 0.0f, 0.0f};
 
     bool curr_cull_front_ {false};
+
+    bool curr_front_face_clockwise_ {false};
 
     bool curr_depth_mask_ {true};
 

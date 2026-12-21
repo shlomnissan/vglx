@@ -166,6 +166,9 @@ auto Renderer::Impl::RenderObject(Renderable* renderable, Scene* scene, Camera* 
 
     state_.ProcessMaterial(material);
 
+    const auto is_billboard = attrs.type == Material::Type::BillboardMaterial;
+    state_.SetFrontFace(!is_billboard && renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored);
+
     const auto vao = is_instanced
         ? binding_state_.Bind(*static_cast<InstancedMesh*>(renderable), *program)
         : binding_state_.Bind(*geometry, *program);
@@ -578,6 +581,7 @@ auto Renderer::Impl::RenderShadowMaps(Scene* scene, Camera* camera) -> void {
 
             auto is_instanced = renderable->GetNodeType() == Node::Type::InstancedMesh;
             const auto& model = renderable->GetCachedWorldTransform();
+            state_.SetFrontFace(renderable->IsCachedWorldTransformMirrored() != shadow_camera->view_mirrored);
 
             using enum Material::Side;
             switch (material->side) {

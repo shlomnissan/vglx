@@ -56,6 +56,13 @@ auto GLState::SetSide(Material::Side side) -> void {
     }
 }
 
+auto GLState::SetFrontFace(bool clockwise) -> void {
+    if (curr_front_face_clockwise_ != clockwise) {
+        glFrontFace(clockwise ? GL_CW : GL_CCW);
+        curr_front_face_clockwise_ = clockwise;
+    }
+}
+
 auto GLState::SetDepthTest(bool enabled) -> void {
     enabled ? Enable(GL_DEPTH_TEST) : Disable(GL_DEPTH_TEST);
 }
@@ -140,6 +147,7 @@ auto GLState::SetClearColor(const Color& color) -> void {
 }
 
 auto GLState::Reset() -> void {
+    SetFrontFace(false);
     SetSide(Material::Side::TwoSided);
     SetDepthTest(false);
     Disable(GL_POLYGON_OFFSET_FILL);

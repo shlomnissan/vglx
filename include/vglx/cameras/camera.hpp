@@ -33,6 +33,9 @@ public:
     /// @brief View matrix that maps world space coordinates to camera space.
     Matrix4 view_matrix {Matrix4::Identity()};
 
+    /// @brief View matrix computed by @ref UpdateViewMatrix reverses handedness.
+    bool view_mirrored {false};
+
     /**
      * @brief Sets @ref view_matrix to the inverse of the camera's world transform.
      *

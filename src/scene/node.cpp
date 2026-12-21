@@ -7,6 +7,7 @@
 
 #include "vglx/scene/node.hpp"
 
+#include "vglx/math/matrix3.hpp"
 #include "vglx/scene/scene.hpp"
 
 #include "utilities/assert.hpp"
@@ -21,6 +22,7 @@ struct Node::Impl {
     Scene* scene {nullptr};
     Node* parent {nullptr};
     Matrix4 world_transform {1.0f};
+    bool mirrored {false};
 };
 
 Node::Node() : impl_(std::make_unique<Impl>()) {}
@@ -51,6 +53,7 @@ auto Node::AddImpl(std::unique_ptr<Node> node) -> Node* {
     impl_->children.emplace_back(std::move(node));
 
     raw->impl_->parent = this;
+    raw->transform.touched = true;
     if (impl_->scene) {
         raw->AttachSubtree(impl_->scene);
     }
@@ -117,6 +120,7 @@ auto Node::UpdateTransformHierarchyImpl(bool force_update) -> void {
         impl_->world_transform = impl_->parent == nullptr
             ? transform.Get()
             : impl_->parent->impl_->world_transform * transform.Get();
+        impl_->mirrored = Determinant(Matrix3 {impl_->world_transform}) < 0.0f;
     }
 
     for (const auto& child : impl_->children) {
@@ -135,6 +139,10 @@ auto Node::GetWorldTransform() const -> Matrix4 {
 
 auto Node::GetCachedWorldTransform() const -> const Matrix4& {
     return impl_->world_transform;
+}
+
+auto Node::IsCachedWorldTransformMirrored() const -> bool {
+    return impl_->mirrored;
 }
 
 auto Node::GetWorldPosition() const -> Vector3 {
