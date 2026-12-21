@@ -7,18 +7,23 @@
 
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
+#include "vglx/materials/unlit_material.hpp"
+
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_uniforms.hpp"
 #include "utilities/logger.hpp"
 #include "utilities/assert.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <exception>
 #include <format>
 #include <memory>
-#include <span>
+#include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <glslang/Public/ShaderLang.h>
@@ -28,6 +33,17 @@
 namespace vglx {
 
 namespace {
+
+using MaterialUniforms = std::variant<UnlitMaterialUniforms>;
+
+auto get_material_uniforms(const Material& material) -> std::optional<MaterialUniforms> {
+    if (material.GetType() == Material::Type::UnlitMaterial) {
+        const auto& m = static_cast<const UnlitMaterial&>(material);
+        return UnlitMaterialUniforms {.color = m.color};
+    }
+
+    return std::nullopt;
+}
 
 auto get_cull_mode(Material::Side side) -> VkCullModeFlags {
     using enum Material::Side;
@@ -200,10 +216,10 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
-    auto scene_set = frames_[current_frame_].AllocateSceneSet(device_, programs_.scene_layout, {
+    auto scene_set = frames_[current_frame_].AllocateUniformSet(device_, programs_.scene_layout, as_uniform_bytes(SceneUniforms {
         .view = camera->view_matrix,
         .projection = camera->projection_matrix
-    });
+    }));
 
     if (!scene_set.has_value()) {
         return std::unexpected(scene_set.error());
@@ -233,11 +249,23 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
 auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool> {
     auto& frame = frames_[current_frame_];
+    const auto material = renderable.GetMaterial();
+    const auto material_uniforms = get_material_uniforms(*material);
+    if (!material_uniforms.has_value()) {
+        Logger::LogOnce(
+            LogLevel::Error,
+            "Skipped rendering {}. Unsupported material {}",
+            renderable.DisplayName(),
+            Material::TypeToString(material->GetType())
+        );
+        return false;
+    }
+
     const auto geometry = renderable.GetGeometry();
 
     const auto shader_properties = VKShaderProperties {
-        .material = Material::Type::UnlitMaterial,
-        .use_vertex_color = true
+        .material = material->GetType(),
+        .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr
     };
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
@@ -303,7 +331,6 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
-    const auto material = renderable.GetMaterial();
     auto pipeline = pipelines_.GetPipeline({
         .program = program.value(),
         .color_format = swapchain_.format,
@@ -337,8 +364,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     if (program.value()->uses_draw_layout) {
-        auto draw_set = frame.AllocateDrawSet(device_, programs_.draw_layout, {
+        const auto draw_uniforms = DrawUniforms {
             .model = renderable.GetCachedWorldTransform()
+        };
+
+        const auto material_bytes = std::visit([](const auto& uniforms) {
+            return as_uniform_bytes(uniforms);
+        }, *material_uniforms);
+
+        auto draw_set = frame.AllocateUniformSet(device_, programs_.draw_layout, std::array {
+            as_uniform_bytes(draw_uniforms),
+            material_bytes
         });
 
         if (!draw_set.has_value()) {

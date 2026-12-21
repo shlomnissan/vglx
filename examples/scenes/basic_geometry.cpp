@@ -59,11 +59,12 @@ struct Scene : public ExampleScene {
 
         quad->SetIndices({0, 1, 2, 0, 2, 3});
 
-        auto material = vglx::UnlitMaterial::Create();
-        quad_mesh = Add(vglx::Mesh::Create(quad, material));
+        auto quad_material = vglx::UnlitMaterial::Create({.color = 0x66CCFFu});
+        quad_mesh = Add(vglx::Mesh::Create(quad, quad_material));
         quad_mesh->transform.SetPosition({0.15f, -0.1f, -0.15f});
 
-        Add(vglx::Mesh::Create(triangle, material));
+        auto triangle_material = vglx::UnlitMaterial::Create({.color = 0xFF9955u});
+        Add(vglx::Mesh::Create(triangle, triangle_material));
     }
 
     auto OnUpdate(float dt) -> void override {

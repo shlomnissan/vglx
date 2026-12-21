@@ -78,15 +78,16 @@ auto validate_scene_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
 }
 
 auto validate_draw_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
-    if (set.bindings.size() != 1) {
-        return vk_error("Draw uniform set 1 requires exactly one binding");
+    if (set.bindings.size() != 2) {
+        return vk_error("Draw uniform set 1 requires exactly two bindings");
     }
 
-    const auto& binding = set.bindings.front();
-    if (binding.binding != 0 ||
-        binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
-        binding.descriptorCount != 1) {
-        return vk_error("Draw uniform set 1 requires a single uniform buffer at binding 0");
+    for (const auto& binding : set.bindings) {
+        if (binding.binding > 1 ||
+            binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
+            binding.descriptorCount != 1) {
+            return vk_error("Draw uniform set 1 requires one uniform buffer at each of bindings 0 and 1");
+        }
     }
 
     return {};
@@ -120,6 +121,12 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
             .descriptorCount = 1,
             .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+        },
+        VkDescriptorSetLayoutBinding {
+            .binding = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .descriptorCount = 1,
+            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
         }
     });
 
@@ -130,7 +137,7 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
 
     draw_layout = VKDescriptorSetLayout {
         .handle = draw.value(),
-        .counts = {.uniform_buffers = 1}
+        .counts = {.uniform_buffers = 2}
     };
 
     return {};
