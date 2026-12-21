@@ -13,7 +13,6 @@
 
 #include <cstdint>
 #include <deque>
-#include <vector>
 
 namespace vglx {
 
@@ -40,11 +39,10 @@ struct VKDescriptorSetLayout {
 struct VKProgram {
     VKProgramKey shaders;
 
-    std::vector<VKDescriptorSetLayout> owned_set_layouts {};
-
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
 
     bool uses_scene_layout {false};
+    bool uses_draw_layout {false};
 };
 
 struct VKPrograms {
@@ -53,6 +51,7 @@ struct VKPrograms {
     std::deque<VKProgram> cache {};
 
     VKDescriptorSetLayout scene_layout {};
+    VKDescriptorSetLayout draw_layout {};
 
     explicit VKPrograms(const VulkanDevice& device) : device(device) {}
 

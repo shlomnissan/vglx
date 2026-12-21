@@ -16,4 +16,8 @@ struct SceneUniforms {
     alignas(16) Matrix4 projection {1.0f};
 };
 
+struct DrawUniforms {
+    alignas(16) Matrix4 model {1.0f};
+};
+
 }

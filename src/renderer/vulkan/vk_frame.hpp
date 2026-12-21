@@ -36,8 +36,6 @@ struct VKFrame {
 
     VKUniformBufferAllocator uniform_buffer_allocator;
 
-    VkDescriptorSet scene_descriptor_set {VK_NULL_HANDLE};
-
     std::vector<std::shared_ptr<VulkanBuffer>> retained_buffers;
 
     bool has_uploads {false};
@@ -48,13 +46,18 @@ struct VKFrame {
 
     auto CreateDepthAttachment(const VulkanDevice& device, VkExtent2D extent, VkFormat format, VkSampleCountFlagBits samples) -> VulkanResult<void>;
 
-    auto UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<void>;
+    auto AllocateSceneSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<VkDescriptorSet>;
+
+    auto AllocateDrawSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const DrawUniforms& data) -> VulkanResult<VkDescriptorSet>;
 
     auto PrepareUploads() -> void;
 
     auto Reset(const VulkanDevice& device) -> VulkanResult<void>;
 
     auto Destroy(const VulkanDevice& device) -> void;
+
+private:
+    auto AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet>;
 };
 
 }

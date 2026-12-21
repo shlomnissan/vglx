@@ -200,20 +200,20 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
-    auto result = frames_[current_frame_].UpdateSceneUniforms(device_, programs_.scene_layout, {
+    auto scene_set = frames_[current_frame_].AllocateSceneSet(device_, programs_.scene_layout, {
         .view = camera->view_matrix,
         .projection = camera->projection_matrix
     });
 
-    if (!result.has_value()) {
-        return std::unexpected(result.error());
+    if (!scene_set.has_value()) {
+        return std::unexpected(scene_set.error());
     }
 
     render_lists_.ProcessScene(scene, camera);
 
     auto drawn = std::size_t {0};
     for (auto* renderable : render_lists_.Opaque()) {
-        auto result = RenderObject(cmd, *renderable);
+        auto result = RenderObject(cmd, *renderable, scene_set.value());
         if (!result.has_value()) {
             auto error = result.error();
             error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
@@ -228,7 +228,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     return drawn;
 }
 
-auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> VulkanResult<bool> {
+auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool> {
     auto& frame = frames_[current_frame_];
     const auto geometry = renderable.GetGeometry();
 
@@ -325,13 +325,28 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     if (program.value()->uses_scene_layout) {
-        VGLX_ASSERT(frame.scene_descriptor_set != VK_NULL_HANDLE, "Scene descriptor set must be set");
+        vk_command_bind_descriptor_set({
+            .command_buffer = cmd,
+            .pipeline_layout = program.value()->pipeline_layout,
+            .descriptor_set = scene_set,
+            .set_index = 0
+        });
+    }
+
+    if (program.value()->uses_draw_layout) {
+        auto draw_set = frame.AllocateDrawSet(device_, programs_.draw_layout, {
+            .model = renderable.GetCachedWorldTransform()
+        });
+
+        if (!draw_set.has_value()) {
+            return std::unexpected(draw_set.error());
+        }
 
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
             .pipeline_layout = program.value()->pipeline_layout,
-            .descriptor_set = frame.scene_descriptor_set,
-            .set_index = 0
+            .descriptor_set = draw_set.value(),
+            .set_index = 1
         });
     }
 

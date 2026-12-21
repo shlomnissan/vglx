@@ -79,14 +79,21 @@ auto VKFrame::CreateDepthAttachment(const VulkanDevice& device, VkExtent2D exten
     return {};
 }
 
-auto VKFrame::UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<void> {
-    auto descriptor_set = descriptor_allocator.Allocate(device, layout);
+auto VKFrame::AllocateSceneSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const SceneUniforms& data) -> VulkanResult<VkDescriptorSet> {
+    return AllocateUniformSet(device, layout, std::as_bytes(std::span {&data, 1}));
+}
 
+auto VKFrame::AllocateDrawSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, const DrawUniforms& data) -> VulkanResult<VkDescriptorSet> {
+    return AllocateUniformSet(device, layout, std::as_bytes(std::span {&data, 1}));
+}
+
+auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet> {
+    auto descriptor_set = descriptor_allocator.Allocate(device, layout);
     if (!descriptor_set.has_value()) {
         return std::unexpected(descriptor_set.error());
     }
 
-    auto slice = uniform_buffer_allocator.Write(device, std::as_bytes(std::span {&data, 1}));
+    auto slice = uniform_buffer_allocator.Write(device, data);
     if (!slice.has_value()) {
         return std::unexpected(slice.error());
     }
@@ -97,12 +104,10 @@ auto VKFrame::UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptor
         .range = slice.value().size
     };
 
-    scene_descriptor_set = descriptor_set.value();
-
     vk_update_descriptor_set(device, std::array {
         VkWriteDescriptorSet {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = scene_descriptor_set,
+            .dstSet = descriptor_set.value(),
             .dstBinding = 0,
             .descriptorCount = 1,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -110,7 +115,7 @@ auto VKFrame::UpdateSceneUniforms(const VulkanDevice& device, const VKDescriptor
         }
     });
 
-    return {};
+    return descriptor_set;
 }
 
 auto VKFrame::PrepareUploads() -> void {
@@ -142,14 +147,7 @@ auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
     retained_buffers.clear();
     has_uploads = false;
 
-    auto result = descriptor_allocator.Reset(device);
-    if (!result.has_value()) {
-        return std::unexpected(result.error());
-    }
-
-    scene_descriptor_set = VK_NULL_HANDLE;
-
-    return {};
+    return descriptor_allocator.Reset(device);
 }
 
 auto VKFrame::Destroy(const VulkanDevice& device) -> void {
@@ -162,8 +160,6 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     uniform_buffer_allocator.Destroy(device);
 
     retained_buffers.clear();
-
-    scene_descriptor_set = VK_NULL_HANDLE;
 
     has_uploads = false;
 }

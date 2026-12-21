@@ -11,18 +11,20 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <format>
 #include <utility>
-
-#include <vulkan/vk_enum_string_helper.h>
+#include <vector>
 
 namespace vglx {
 
 namespace {
 
+constexpr std::size_t kSceneDescriptorSetIndex = 0;
+constexpr std::size_t kDrawDescriptorSetIndex = 1;
+
 struct DescriptorSetInfo {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    VKDescriptorCounts counts {};
 };
 
 auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> VulkanResult<std::vector<DescriptorSetInfo>> {
@@ -46,23 +48,6 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
                 it->stageFlags |= binding.stages;
 
                 continue;
-            }
-
-            switch (binding.type) {
-                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
-                    set.counts.uniform_buffers += binding.count;
-                    break;
-                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
-                    set.counts.storage_buffers += binding.count;
-                    break;
-                case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
-                    set.counts.combined_image_samplers += binding.count;
-                    break;
-                default:
-                    return vk_error(std::format(
-                        "Unsupported descriptor type {} at set {}, binding {}",
-                        string_VkDescriptorType(binding.type), binding.set, binding.binding
-                    ));
             }
 
             set.bindings.push_back({
@@ -92,17 +77,25 @@ auto validate_scene_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
     return {};
 }
 
-auto destroy_program(const VulkanDevice& device, const VKProgram& program) -> void {
-    vk_destroy_pipeline_layout(device, program.pipeline_layout);
-    for (const auto& set_layout : program.owned_set_layouts) {
-        vk_destroy_descriptor_set_layout(device, set_layout.handle);
+auto validate_draw_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
+    if (set.bindings.size() != 1) {
+        return vk_error("Draw uniform set 1 requires exactly one binding");
     }
+
+    const auto& binding = set.bindings.front();
+    if (binding.binding != 0 ||
+        binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
+        binding.descriptorCount != 1) {
+        return vk_error("Draw uniform set 1 requires a single uniform buffer at binding 0");
+    }
+
+    return {};
 }
 
 }
 
 auto VKPrograms::Initialize() -> VulkanResult<void> {
-    auto result = vk_create_descriptor_set_layout(device, std::array {
+    auto scene = vk_create_descriptor_set_layout(device, std::array {
         VkDescriptorSetLayoutBinding {
             .binding = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -111,12 +104,32 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
         }
     });
 
-    if (!result.has_value()) {
-        return std::unexpected(result.error());
+    if (!scene.has_value()) {
+        Destroy();
+        return std::unexpected(scene.error());
     }
 
     scene_layout = VKDescriptorSetLayout {
-        .handle = result.value(),
+        .handle = scene.value(),
+        .counts = {.uniform_buffers = 1}
+    };
+
+    auto draw = vk_create_descriptor_set_layout(device, std::array {
+        VkDescriptorSetLayoutBinding {
+            .binding = 0,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .descriptorCount = 1,
+            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+        }
+    });
+
+    if (!draw.has_value()) {
+        Destroy();
+        return std::unexpected(draw.error());
+    }
+
+    draw_layout = VKDescriptorSetLayout {
+        .handle = draw.value(),
         .counts = {.uniform_buffers = 1}
     };
 
@@ -137,37 +150,27 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
 
     auto program = VKProgram {.shaders = key};
 
-    if (!sets->empty() && !sets->front().bindings.empty()) {
-        auto& scene = sets->front();
-        auto result = validate_scene_layout(scene);
-        if (!result.has_value()) {
-            return std::unexpected(result.error());
-        }
-
-        program.uses_scene_layout = true;
-    }
-
     auto handles = std::vector<VkDescriptorSetLayout> {};
-    program.owned_set_layouts.reserve(sets->size() - (program.uses_scene_layout ? 1 : 0));
     handles.reserve(sets->size());
 
     for (auto i = std::size_t {0}; i < sets.value().size(); ++i) {
-        if (i == 0 && program.uses_scene_layout) {
-            handles.push_back(scene_layout.handle);
-        } else {
-            const auto& set = sets.value()[i];
-            auto layout = vk_create_descriptor_set_layout(device, set.bindings);
-            if (!layout.has_value()) {
-                destroy_program(device, program);
-                return std::unexpected(layout.error());
+        const auto& set = sets.value()[i];
+        if (i == kSceneDescriptorSetIndex) {
+            if (!set.bindings.empty()) {
+                auto result = validate_scene_layout(set);
+                if (!result.has_value()) return std::unexpected(result.error());
+                program.uses_scene_layout = true;
             }
-
-            program.owned_set_layouts.push_back({
-                .handle = layout.value(),
-                .counts = set.counts
-            });
-
-            handles.push_back(layout.value());
+            handles.push_back(scene_layout.handle);
+        } else if (i == kDrawDescriptorSetIndex) {
+            if (!set.bindings.empty()) {
+                auto result = validate_draw_layout(set);
+                if (!result.has_value()) return std::unexpected(result.error());
+                program.uses_draw_layout = true;
+            }
+            handles.push_back(draw_layout.handle);
+        } else {
+            return vk_error("Only scene (set 0) and draw (set 1) descriptors are supported");
         }
     }
 
@@ -178,7 +181,6 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     });
 
     if (!pipeline_layout.has_value()) {
-        destroy_program(device, program);
         return std::unexpected(pipeline_layout.error());
     }
 
@@ -189,10 +191,13 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
 
 auto VKPrograms::Destroy() -> void {
     vk_destroy_descriptor_set_layout(device, scene_layout.handle);
+    vk_destroy_descriptor_set_layout(device, draw_layout.handle);
+
     scene_layout.handle = VK_NULL_HANDLE;
+    draw_layout.handle = VK_NULL_HANDLE;
 
     for (const auto& program : cache) {
-        destroy_program(device, program);
+        vk_destroy_pipeline_layout(device, program.pipeline_layout);
     }
 
     cache.clear();

@@ -102,7 +102,7 @@ private:
 
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
-    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable) -> VulkanResult<bool>;
+    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
 
     auto Destroy() -> void;
 };
