@@ -42,13 +42,20 @@ struct VKStagingBufferAllocator {
     auto operator=(const VKStagingBufferAllocator&) -> VKStagingBufferAllocator& = delete;
     auto operator=(VKStagingBufferAllocator&&) -> VKStagingBufferAllocator& = delete;
 
-    auto Write(const VulkanDevice& device, std::span<const std::byte> data) -> VulkanResult<std::vector<Slice>>;
+    auto Write(const VulkanDevice& device, std::span<const std::byte> data, VkDeviceSize alignment) -> VulkanResult<std::vector<Slice>>;
+
+    auto WriteContiguous(const VulkanDevice& device, std::span<const std::byte> data, VkDeviceSize alignment) -> VulkanResult<Slice>;
 
     auto Reset() -> void;
 
     auto Destroy(const VulkanDevice& device) -> void;
 
     ~VKStagingBufferAllocator() = default;
+
+private:
+    auto AppendBlock(const VulkanDevice& device, VkDeviceSize size) -> VulkanResult<void>;
+
+    auto WriteSlice(const VulkanDevice& device, Block& block, VkDeviceSize offset, std::span<const std::byte> data) -> VulkanResult<Slice>;
 };
 
 }
