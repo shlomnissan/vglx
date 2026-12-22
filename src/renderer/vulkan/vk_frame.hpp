@@ -34,6 +34,7 @@ struct VKFrame {
     VKUniformBufferAllocator uniform_buffer_allocator;
 
     std::vector<std::shared_ptr<VulkanBuffer>> retained_buffers;
+    std::vector<std::shared_ptr<VulkanImage>> retained_images;
 
     bool has_uploads {false};
 

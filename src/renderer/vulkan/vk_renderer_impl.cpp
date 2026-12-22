@@ -686,6 +686,8 @@ auto Renderer::Impl::Destroy() -> void {
         }
 
         geometry_buffers_.Destroy();
+        samplers_.Destroy();
+        images_.Destroy();
         pipelines_.Destroy();
         programs_.Destroy();
         shaders_.Destroy();

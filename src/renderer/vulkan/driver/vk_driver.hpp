@@ -32,6 +32,8 @@ auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params)
 
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
+auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params) -> void;
+
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
 
 auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& frame, const VulkanSwapchainImage& image) -> VulkanResult<void>;
@@ -62,6 +64,8 @@ auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& 
 
 auto vk_create_pipeline_layout(const VulkanParamsCreatePipelineLayout& params) -> VulkanResult<VkPipelineLayout>;
 
+auto vk_create_sampler(const VulkanDevice& device, const VKSamplerProperties& properties) -> VulkanResult<VkSampler>;
+
 auto vk_create_semaphore(const VulkanDevice& device) -> VulkanResult<VkSemaphore>;
 
 auto vk_create_shader_module(const VulkanDevice& device, std::span<uint32_t> source) -> VulkanResult<VkShaderModule>;
@@ -91,6 +95,8 @@ auto vk_destroy_instance(VulkanInstance& instance) -> void;
 auto vk_destroy_pipeline(const VulkanDevice& device, VkPipeline pipeline) -> void;
 
 auto vk_destroy_pipeline_layout(const VulkanDevice& device, VkPipelineLayout pipeline_layout) -> void;
+
+auto vk_destroy_sampler(const VulkanDevice& device, VkSampler sampler) -> void;
 
 auto vk_destroy_semaphore(const VulkanDevice& device, VkSemaphore semaphore) -> void;
 

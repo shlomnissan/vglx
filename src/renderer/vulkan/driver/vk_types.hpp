@@ -38,6 +38,18 @@ struct VKPipelineProperties {
     auto operator==(const VKPipelineProperties&) const -> bool = default;
 };
 
+struct VKSamplerProperties {
+    VkFilter min_filter;
+    VkFilter mag_filter;
+    VkSamplerMipmapMode mipmap_mode;
+    VkSamplerAddressMode address_mode_u;
+    VkSamplerAddressMode address_mode_v;
+    float max_anisotropy;
+    float max_lod;
+
+    auto operator==(const VKSamplerProperties&) const -> bool = default;
+};
+
 struct VulkanBuffer {
     VkBuffer handle {VK_NULL_HANDLE};
     VkDeviceSize size {0u};
@@ -118,6 +130,14 @@ struct VulkanParamsCopyBuffer {
     VkDeviceSize src_offset;
     VkDeviceSize dst_offset;
     VkDeviceSize size;
+};
+
+struct VulkanParamsCopyBufferToImage {
+    VkCommandBuffer command_buffer;
+    VkBuffer src_buffer;
+    VkImage dst_image;
+    VkDeviceSize src_offset;
+    VkExtent2D extent;
 };
 
 struct VulkanParamsCopyToBuffer {

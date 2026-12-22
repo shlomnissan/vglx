@@ -15,8 +15,10 @@
 #include "renderer/vulkan/driver/vk_types.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
+#include "renderer/vulkan/vk_images.hpp"
 #include "renderer/vulkan/vk_pipelines.hpp"
 #include "renderer/vulkan/vk_programs.hpp"
+#include "renderer/vulkan/vk_samplers.hpp"
 #include "renderer/vulkan/vk_shaders.hpp"
 
 #include <array>
@@ -79,6 +81,8 @@ private:
     VkExtent2D swapchain_requested_extent_ {};
     VkSampleCountFlagBits sample_count_ {VK_SAMPLE_COUNT_1_BIT};
     VKGeometryBuffers geometry_buffers_ {device_};
+    VKImages images_ {device_};
+    VKSamplers samplers_ {device_};
     VKShaders shaders_ {device_};
     VKPrograms programs_ {device_};
     VKPipelines pipelines_ {device_};

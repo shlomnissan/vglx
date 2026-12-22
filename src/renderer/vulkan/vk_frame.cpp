@@ -147,6 +147,7 @@ auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
     uniform_buffer_allocator.Reset();
 
     retained_buffers.clear();
+    retained_images.clear();
     has_uploads = false;
 
     return descriptor_allocator.Reset(device);
@@ -162,6 +163,7 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     uniform_buffer_allocator.Destroy(device);
 
     retained_buffers.clear();
+    retained_images.clear();
 
     has_uploads = false;
 }

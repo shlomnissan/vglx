@@ -76,6 +76,29 @@ auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanRe
     return image_view;
 }
 
+auto vk_create_sampler(const VulkanDevice& device, const VKSamplerProperties& properties) -> VulkanResult<VkSampler> {
+    const auto create_info = VkSamplerCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = properties.mag_filter,
+        .minFilter = properties.min_filter,
+        .mipmapMode = properties.mipmap_mode,
+        .addressModeU = properties.address_mode_u,
+        .addressModeV = properties.address_mode_v,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .anisotropyEnable = properties.max_anisotropy > 1.0f,
+        .maxAnisotropy = properties.max_anisotropy,
+        .maxLod = properties.max_lod
+    };
+
+    auto sampler = VkSampler {VK_NULL_HANDLE};
+    const auto result = vkCreateSampler(device.handle, &create_info, nullptr, &sampler);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to create sampler");
+    }
+
+    return sampler;
+}
+
 auto vk_destroy_image(const VulkanDevice& device, VulkanImage& image) -> void {
     vk_destroy_image_view(device, image.view);
     if (image.handle && image.allocation) {
@@ -88,6 +111,12 @@ auto vk_destroy_image(const VulkanDevice& device, VulkanImage& image) -> void {
 auto vk_destroy_image_view(const VulkanDevice& device, VkImageView image_view) -> void {
     if (image_view != VK_NULL_HANDLE) {
         vkDestroyImageView(device.handle, image_view, nullptr);
+    }
+}
+
+auto vk_destroy_sampler(const VulkanDevice& device, VkSampler sampler) -> void {
+    if (sampler != VK_NULL_HANDLE) {
+        vkDestroySampler(device.handle, sampler, nullptr);
     }
 }
 
