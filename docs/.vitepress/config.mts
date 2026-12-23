@@ -1,6 +1,5 @@
 import { defineConfig } from 'vitepress'
 import referenceSidebar from './auto-reference-sidebar'
-import mathjax3 from 'markdown-it-mathjax3'
 
 const year = new Date().getFullYear();
 
@@ -11,11 +10,10 @@ export default defineConfig({
   cleanUrls: true,
   appearance: 'force-dark',
   markdown: {
-    config: (md) => {
-        md.use(mathjax3)
-    }
+    math: true,
   },
   head: [
+    ['link', { rel: 'alternate', type: 'application/rss+xml', title: 'VGLX Articles', href: '/rss.xml' }],
     ['link', { rel: 'preload', href: 'logo.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
