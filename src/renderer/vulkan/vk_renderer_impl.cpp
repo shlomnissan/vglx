@@ -8,6 +8,7 @@
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
 #include "vglx/materials/unlit_material.hpp"
+#include "vglx/textures/texture_2d.hpp"
 
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
@@ -104,6 +105,22 @@ auto get_driver_info(const VulkanDevice& device) -> Renderer::DriverInfo {
         ),
         .glsl_version = glslang::GetGlslVersionString()
     };
+}
+
+auto handle_texture_error(const Renderable& renderable, const VulkanError& error) -> VulkanResult<bool> {
+    const auto out_of_memory = error.result == VK_ERROR_OUT_OF_HOST_MEMORY || error.result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (error.result.has_value() && !out_of_memory) {
+        return std::unexpected(error);
+    }
+
+    Logger::LogOnce(
+        out_of_memory ? LogLevel::Warning : LogLevel::Error,
+        "Skipped rendering {}. {}",
+        renderable.DisplayName(),
+        error.message
+    );
+
+    return false;
 }
 
 }
@@ -261,11 +278,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return false;
     }
 
+    const auto base_color_map = GetTexture(*material, VKTextureMap::BaseColorMap);
+    if (!base_color_map.has_value()) {
+        return handle_texture_error(renderable, base_color_map.error());
+    }
+
     const auto geometry = renderable.GetGeometry();
 
     const auto shader_properties = VKShaderProperties {
         .material = material->GetType(),
-        .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr
+        .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr,
+        .use_base_color_map = base_color_map.value().has_value()
     };
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
@@ -386,6 +409,26 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             .pipeline_layout = program.value()->pipeline_layout,
             .descriptor_set = draw_set.value(),
             .set_index = 1
+        });
+    }
+
+    if (const auto& texture = base_color_map.value(); texture.has_value()) {
+        auto texture_set = frame.AllocateTextureSet(device_, program.value()->texture_layout, std::array {
+            VKFrame::TextureBinding {
+                .binding = static_cast<uint32_t>(VKTextureMap::BaseColorMap),
+                .image = texture.value()
+            }
+        });
+
+        if (!texture_set.has_value()) {
+            return handle_texture_error(renderable, texture_set.error());
+        }
+
+        vk_command_bind_descriptor_set({
+            .command_buffer = cmd,
+            .pipeline_layout = program.value()->pipeline_layout,
+            .descriptor_set = texture_set.value(),
+            .set_index = 2
         });
     }
 
@@ -664,6 +707,48 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     return {.status = RenderStatus::Success};
+}
+
+auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<std::optional<VkDescriptorImageInfo>> {
+    if (material.GetType() != Material::Type::UnlitMaterial || texture_map != VKTextureMap::BaseColorMap) {
+        return std::nullopt;
+    }
+
+    const auto& texture = static_cast<const UnlitMaterial&>(material).texture_map;
+    if (texture == nullptr) return std::nullopt;
+
+    if (texture->Disposed()) {
+        return vk_error("Cannot use a disposed texture");
+    }
+
+    if (texture->GetType() != Texture::Type::Texture2D) {
+        return vk_error("Base color map requires a Texture2D");
+    }
+
+    if (texture->format != Texture::Format::RGBA8 && texture->format != Texture::Format::SRGBA8) {
+        return vk_error("Base color map requires an RGBA8 texture");
+    }
+
+    const auto format = texture->color_space == Texture::ColorSpace::sRGB
+        ? VK_FORMAT_R8G8B8A8_SRGB
+        : VK_FORMAT_R8G8B8A8_UNORM;
+
+    const auto& source = static_cast<const Texture2D&>(*texture).image;
+    auto image = images_.GetOrUploadImage(source, format, frames_[current_frame_]);
+    if (!image.has_value()) {
+        return std::unexpected(image.error());
+    }
+
+    auto sampler = samplers_.GetOrCreateSampler(*texture);
+    if (!sampler.has_value()) {
+        return std::unexpected(sampler.error());
+    }
+
+    return VkDescriptorImageInfo {
+        .sampler = sampler.value(),
+        .imageView = image.value()->view,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    };
 }
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}

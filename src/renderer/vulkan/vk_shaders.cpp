@@ -15,6 +15,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include <glslang/Public/ResourceLimits.h>
@@ -67,9 +68,15 @@ auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properti
     shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_3);
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
 
+    auto preamble = std::string {};
     if (properties.use_vertex_color) {
-        shader.setPreamble("#define VERTEX_ATTR_COLOR\n");
+        preamble += "#define USE_VERTEX_ATTR_COLOR\n";
     }
+    if (properties.use_base_color_map) {
+        preamble += "#define USE_VERTEX_ATTR_UV\n";
+        preamble += "#define USE_BASE_COLOR_MAP\n";
+    }
+    shader.setPreamble(preamble.c_str());
 
     auto messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
     if (!shader.parse(GetDefaultResources(), 450, false, messages)) {

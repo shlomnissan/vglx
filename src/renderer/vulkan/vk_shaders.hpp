@@ -29,6 +29,7 @@ struct VKShaderProperties {
     Material::Type material;
 
     bool use_vertex_color {false};
+    bool use_base_color_map {false};
 
     auto operator==(const VKShaderProperties&) const -> bool = default;
 };

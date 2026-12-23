@@ -29,6 +29,10 @@
 
 namespace vglx {
 
+enum class VKTextureMap {
+    BaseColorMap = 0
+};
+
 class Renderer::Impl {
 public:
     static constexpr uint8_t kMaxFramesInFlight = 2;
@@ -107,6 +111,8 @@ private:
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
+
+    auto GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<std::optional<VkDescriptorImageInfo>>;
 
     auto Destroy() -> void;
 };

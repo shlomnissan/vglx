@@ -120,6 +120,33 @@ auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorS
     return descriptor_set;
 }
 
+auto VKFrame::AllocateTextureSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const TextureBinding> bindings) -> VulkanResult<VkDescriptorSet> {
+    if (bindings.size() != layout.counts.combined_image_samplers) {
+        return vk_error("Texture binding count does not match the descriptor set layout");
+    }
+
+    auto descriptor_set = descriptor_allocator.Allocate(device, layout);
+    if (!descriptor_set.has_value()) {
+        return std::unexpected(descriptor_set.error());
+    }
+
+    for (const auto& binding : bindings) {
+        vk_update_descriptor_set(device, std::array {
+            VkWriteDescriptorSet {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = descriptor_set.value(),
+                .dstBinding = binding.binding,
+                .dstArrayElement = binding.array_element,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                .pImageInfo = &binding.image
+            }
+        });
+    }
+
+    return descriptor_set;
+}
+
 auto VKFrame::PrepareUploads() -> void {
     if (has_uploads) return;
 

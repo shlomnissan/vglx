@@ -22,6 +22,7 @@ namespace {
 
 constexpr std::size_t kSceneDescriptorSetIndex = 0;
 constexpr std::size_t kDrawDescriptorSetIndex = 1;
+constexpr std::size_t kTextureDescriptorSetIndex = 2;
 
 struct DescriptorSetInfo {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -34,6 +35,10 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
         for (const auto& binding : shader->descriptor_bindings) {
             if (binding.set >= max_sets) {
                 return vk_error(std::format("Descriptor set {} exceeds the device limit of {} sets", binding.set, max_sets));
+            }
+
+            if (binding.set > kTextureDescriptorSetIndex) {
+                return vk_error(std::format("Unsupported descriptor set {}", binding.set));
             }
 
             if (binding.set >= sets.size()) sets.resize(binding.set + 1);
@@ -91,6 +96,26 @@ auto validate_draw_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
     }
 
     return {};
+}
+
+auto create_texture_layout(const VulkanDevice& device, const DescriptorSetInfo& set) -> VulkanResult<VKDescriptorSetLayout> {
+    auto counts = VKDescriptorCounts {};
+    for (const auto& binding : set.bindings) {
+        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
+            return vk_error(std::format("Texture set 2 requires a combined image sampler at binding {}", binding.binding));
+        }
+        counts.combined_image_samplers += binding.descriptorCount;
+    }
+
+    auto layout = vk_create_descriptor_set_layout(device, set.bindings);
+    if (!layout.has_value()) {
+        return std::unexpected(layout.error());
+    }
+
+    return VKDescriptorSetLayout {
+        .handle = layout.value(),
+        .counts = counts
+    };
 }
 
 }
@@ -165,19 +190,29 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         if (i == kSceneDescriptorSetIndex) {
             if (!set.bindings.empty()) {
                 auto result = validate_scene_layout(set);
-                if (!result.has_value()) return std::unexpected(result.error());
+                if (!result.has_value()) {
+                    return std::unexpected(result.error());
+                }
                 program.uses_scene_layout = true;
             }
             handles.push_back(scene_layout.handle);
         } else if (i == kDrawDescriptorSetIndex) {
             if (!set.bindings.empty()) {
                 auto result = validate_draw_layout(set);
-                if (!result.has_value()) return std::unexpected(result.error());
+                if (!result.has_value()) {
+                    return std::unexpected(result.error());
+                }
                 program.uses_draw_layout = true;
             }
             handles.push_back(draw_layout.handle);
-        } else {
-            return vk_error("Only scene (set 0) and draw (set 1) descriptors are supported");
+        } else if (i == kTextureDescriptorSetIndex) {
+            auto layout = create_texture_layout(device, set);
+            if (!layout.has_value()) {
+                return std::unexpected(layout.error());
+            }
+
+            program.texture_layout = layout.value();
+            handles.push_back(program.texture_layout.handle);
         }
     }
 
@@ -188,6 +223,7 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     });
 
     if (!pipeline_layout.has_value()) {
+        vk_destroy_descriptor_set_layout(device, program.texture_layout.handle);
         return std::unexpected(pipeline_layout.error());
     }
 
@@ -205,6 +241,7 @@ auto VKPrograms::Destroy() -> void {
 
     for (const auto& program : cache) {
         vk_destroy_pipeline_layout(device, program.pipeline_layout);
+        vk_destroy_descriptor_set_layout(device, program.texture_layout.handle);
     }
 
     cache.clear();

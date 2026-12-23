@@ -2,9 +2,14 @@
 
 layout(location = 0) in vec3 a_Position;
 
-#ifdef VERTEX_ATTR_COLOR
-    layout(location = 1) in vec3 a_Color;
-    layout(location = 0) out vec3 v_Color;
+#ifdef USE_VERTEX_ATTR_UV
+    layout(location = 1) in vec2 a_TexCoord;
+    layout(location = 1) out vec2 v_TexCoord;
+#endif
+
+#ifdef USE_VERTEX_ATTR_COLOR
+    layout(location = 2) in vec3 a_Color;
+    layout(location = 2) out vec3 v_Color;
 #endif
 
 layout(std140, set = 0, binding = 0) uniform ub_Scene {
@@ -17,8 +22,12 @@ layout(std140, set = 1, binding = 0) uniform ub_Draw {
 };
 
 void main() {
-    #ifdef VERTEX_ATTR_COLOR
+    #ifdef USE_VERTEX_ATTR_COLOR
         v_Color = a_Color;
+    #endif
+
+    #ifdef USE_VERTEX_ATTR_UV
+        v_TexCoord = a_TexCoord;
     #endif
 
     gl_Position = u_Projection * u_View * u_Model * vec4(a_Position, 1.0);

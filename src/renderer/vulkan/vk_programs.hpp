@@ -40,6 +40,7 @@ struct VKProgram {
     VKProgramKey shaders;
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
+    VKDescriptorSetLayout texture_layout {};
 
     bool uses_scene_layout {false};
     bool uses_draw_layout {false};

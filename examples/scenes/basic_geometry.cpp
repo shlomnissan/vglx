@@ -6,6 +6,7 @@
 */
 
 #include <memory>
+#include <print>
 
 #include "example_runner.hpp"
 
@@ -48,18 +49,23 @@ struct Scene : public ExampleScene {
         }));
 
         quad->AddAttribute(BufferAttribute::Create({
-            .name = BufferAttribute::kColor,
-            .format = BufferAttribute::Format::Float32x3
+            .name = BufferAttribute::kTexCoord,
+            .format = BufferAttribute::Format::Float32x2
         }, {
-            1.0f, 0.0f, 0.0f,
-            0.0f, 1.0f, 0.0f,
-            0.0f, 0.0f, 1.0f,
-            1.0f, 1.0f, 0.0f
+            0.0f, 1.0f,
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            1.0f, 1.0f
         }));
 
         quad->SetIndices({0, 1, 2, 0, 2, 3});
 
-        auto quad_material = vglx::UnlitMaterial::Create({.color = 0x66CCFFu});
+        auto texture = vglx::LoadTexture(ASSETS_DIR "/textures/checker.png");
+        if (!texture.has_value()) {
+            std::println(stderr, "{}", texture.error());
+        }
+
+        auto quad_material = vglx::UnlitMaterial::Create({.texture_map = texture.value_or(nullptr)});
         quad_mesh = Add(vglx::Mesh::Create(quad, quad_material));
         quad_mesh->transform.SetPosition({0.15f, -0.1f, -0.15f});
 
