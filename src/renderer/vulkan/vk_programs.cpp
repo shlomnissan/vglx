@@ -186,7 +186,7 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     handles.reserve(sets->size());
 
     for (auto i = std::size_t {0}; i < sets.value().size(); ++i) {
-        const auto& set = sets.value()[i];
+        auto& set = sets.value()[i];
         if (i == kSceneDescriptorSetIndex) {
             if (!set.bindings.empty()) {
                 auto result = validate_scene_layout(set);
@@ -212,6 +212,8 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
             }
 
             program.texture_layout = layout.value();
+            program.texture_bindings = std::move(set.bindings);
+
             handles.push_back(program.texture_layout.handle);
         }
     }

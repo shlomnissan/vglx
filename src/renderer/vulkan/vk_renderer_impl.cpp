@@ -23,6 +23,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -44,6 +45,16 @@ auto get_material_uniforms(const Material& material) -> std::optional<MaterialUn
     }
 
     return std::nullopt;
+}
+
+auto get_material_texture(const Material& material, VKTextureMap texture_map) -> Texture* {
+    if (material.GetType() == Material::Type::UnlitMaterial) {
+        const auto& m = static_cast<const UnlitMaterial&>(material);
+        if (texture_map == VKTextureMap::BaseColorMap) return m.texture_map.get();
+        if (texture_map == VKTextureMap::AlphaMap) return m.alpha_map.get();
+    }
+
+    return nullptr;
 }
 
 auto get_cull_mode(Material::Side side) -> VkCullModeFlags {
@@ -278,17 +289,12 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return false;
     }
 
-    const auto base_color_map = GetTexture(*material, VKTextureMap::BaseColorMap);
-    if (!base_color_map.has_value()) {
-        return handle_texture_error(renderable, base_color_map.error());
-    }
-
     const auto geometry = renderable.GetGeometry();
 
     const auto shader_properties = VKShaderProperties {
         .material = material->GetType(),
         .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr,
-        .use_base_color_map = base_color_map.value().has_value()
+        .use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr
     };
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
@@ -412,24 +418,11 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
     }
 
-    if (const auto& texture = base_color_map.value(); texture.has_value()) {
-        auto texture_set = frame.AllocateTextureSet(device_, program.value()->texture_layout, std::array {
-            VKFrame::TextureBinding {
-                .binding = static_cast<uint32_t>(VKTextureMap::BaseColorMap),
-                .image = texture.value()
-            }
-        });
-
-        if (!texture_set.has_value()) {
-            return handle_texture_error(renderable, texture_set.error());
+    if (program.value()->texture_layout.handle != VK_NULL_HANDLE) {
+        auto result = BindTextures(cmd, *program.value(), *material);
+        if (!result.has_value()) {
+            return handle_texture_error(renderable, result.error());
         }
-
-        vk_command_bind_descriptor_set({
-            .command_buffer = cmd,
-            .pipeline_layout = program.value()->pipeline_layout,
-            .descriptor_set = texture_set.value(),
-            .set_index = 2
-        });
     }
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
@@ -709,24 +702,61 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     return {.status = RenderStatus::Success};
 }
 
-auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<std::optional<VkDescriptorImageInfo>> {
-    if (material.GetType() != Material::Type::UnlitMaterial || texture_map != VKTextureMap::BaseColorMap) {
-        return std::nullopt;
+auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program, const Material& material) -> VulkanResult<void> {
+    auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count)> {};
+    if (program.texture_bindings.size() > bindings.size()) {
+        return vk_error("Texture set exceeds the number of supported material maps");
     }
 
-    const auto& texture = static_cast<const UnlitMaterial&>(material).texture_map;
-    if (texture == nullptr) return std::nullopt;
+    auto count = std::size_t {0};
+    for (const auto& binding : program.texture_bindings) {
+        if (binding.descriptorCount != 1) {
+            return vk_error(std::format("Texture arrays are unsupported at binding {}", binding.binding));
+        }
+
+        auto texture = GetTexture(material, static_cast<VKTextureMap>(binding.binding));
+        if (!texture.has_value()) {
+            return std::unexpected(texture.error());
+        }
+
+        bindings[count++] = {
+            .binding = binding.binding,
+            .image = texture.value()
+        };
+    }
+
+    auto& frame = frames_[current_frame_];
+    auto texture_set = frame.AllocateTextureSet(device_, program.texture_layout, std::span {bindings}.first(count));
+    if (!texture_set.has_value()) {
+        return std::unexpected(texture_set.error());
+    }
+
+    vk_command_bind_descriptor_set({
+        .command_buffer = cmd,
+        .pipeline_layout = program.pipeline_layout,
+        .descriptor_set = texture_set.value(),
+        .set_index = 2
+    });
+
+    return {};
+}
+
+auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<VkDescriptorImageInfo> {
+    auto* texture = get_material_texture(material, texture_map);
+    if (texture == nullptr) {
+        return vk_error(std::format("Missing material texture for binding {}", std::to_underlying(texture_map)));
+    }
 
     if (texture->Disposed()) {
         return vk_error("Cannot use a disposed texture");
     }
 
     if (texture->GetType() != Texture::Type::Texture2D) {
-        return vk_error("Base color map requires a Texture2D");
+        return vk_error("Material map requires a Texture2D");
     }
 
     if (texture->format != Texture::Format::RGBA8 && texture->format != Texture::Format::SRGBA8) {
-        return vk_error("Base color map requires an RGBA8 texture");
+        return vk_error("Material map requires an RGBA8 texture");
     }
 
     const auto format = texture->color_space == Texture::ColorSpace::sRGB

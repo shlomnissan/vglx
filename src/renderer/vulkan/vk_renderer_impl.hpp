@@ -29,8 +29,10 @@
 
 namespace vglx {
 
-enum class VKTextureMap {
-    BaseColorMap = 0
+enum class VKTextureMap : uint32_t {
+    BaseColorMap = 0,
+    AlphaMap = 1,
+    Count
 };
 
 class Renderer::Impl {
@@ -112,7 +114,9 @@ private:
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
 
-    auto GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<std::optional<VkDescriptorImageInfo>>;
+    auto BindTextures(VkCommandBuffer cmd, const VKProgram& program, const Material& material) -> VulkanResult<void>;
+
+    auto GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<VkDescriptorImageInfo>;
 
     auto Destroy() -> void;
 };

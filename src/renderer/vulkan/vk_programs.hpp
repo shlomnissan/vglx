@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <vector>
 
 namespace vglx {
 
@@ -41,6 +42,7 @@ struct VKProgram {
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
     VKDescriptorSetLayout texture_layout {};
+    std::vector<VkDescriptorSetLayoutBinding> texture_bindings {};
 
     bool uses_scene_layout {false};
     bool uses_draw_layout {false};
