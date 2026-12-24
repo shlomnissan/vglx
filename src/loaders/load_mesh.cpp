@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <utility>
 #include <vector>
 
 namespace vglx {
@@ -33,11 +34,16 @@ namespace {
 
 using ImageRef = std::pair<std::string, std::shared_ptr<Image>>;
 
-auto get_uv_transform(
+struct UVMapping {
+    Transform2 transform;
+    int set {0};
+};
+
+auto get_uv_mapping(
     const std::string& material_name,
     std::initializer_list<const detail::TextureRef*> maps
-) -> Transform2 {
-    auto transform = Transform2 {};
+) -> UVMapping {
+    auto mapping = UVMapping {};
 
     const detail::TextureRef* source = nullptr;
 
@@ -46,29 +52,32 @@ auto get_uv_transform(
 
         if (source == nullptr) {
             source = map;
-            transform.SetScale(map->uv_scale);
-            transform.SetPosition(map->uv_offset);
-            transform.SetRotation(map->uv_rotation);
-        } else {
-            auto conflict =
-                map->uv_scale != source->uv_scale ||
-                map->uv_offset != source->uv_offset ||
-                map->uv_rotation != source->uv_rotation;
+            mapping.set = map->uv_set;
+            mapping.transform.SetScale(map->uv_scale);
+            mapping.transform.SetPosition(map->uv_offset);
+            mapping.transform.SetRotation(map->uv_rotation);
+            continue;
+        }
 
-            if (conflict) {
-                Logger::LogOnce(
-                    LogLevel::Warning,
-                    "Conflicting UV transforms in material '{}'. Using the transform from '{}'",
-                    material_name.empty() ? "<unnamed>" : material_name,
-                    source->uri
-                );
+        const auto different_set = map->uv_set != source->uv_set;
+        const auto different_transform =
+            map->uv_scale != source->uv_scale ||
+            map->uv_offset != source->uv_offset ||
+            map->uv_rotation != source->uv_rotation;
 
-                break;
-            }
+        if (different_set || different_transform) {
+            Logger::LogOnce(
+                LogLevel::Warning,
+                "Conflicting UV {} in material '{}'. Using the UV mapping from '{}'",
+                different_set ? "sets" : "transforms",
+                material_name.empty() ? "<unnamed>" : material_name,
+                source->uri
+            );
+            break;
         }
     }
 
-    return transform;
+    return mapping;
 }
 
 auto load_texture(
@@ -157,13 +166,13 @@ auto load_obj_material(
     material->specular_map = load_texture(desc.tex_specular, dir, Linear, images);
     material->emissive_map = load_texture(desc.tex_emissive, dir, sRGB, images);
 
-    material->uv_transform = get_uv_transform(desc.name, {
+    material->uv_transform = get_uv_mapping(desc.name, {
         material->albedo_map ? &desc.tex_diffuse : nullptr,
         material->alpha_map ? &desc.tex_alpha : nullptr,
         material->normal_map ? &desc.tex_normal : nullptr,
         material->specular_map ? &desc.tex_specular : nullptr,
         material->emissive_map ? &desc.tex_emissive : nullptr
-    });
+    }).transform;
 
     if (material->albedo_map) {
         material->color = 0xFFFFFFu;
@@ -246,7 +255,7 @@ auto load_gltf_material(
         .roughness_map = load_texture(desc.tex_metallic_roughness, dir, Linear, images),
     });
 
-    material->uv_transform = get_uv_transform(desc.name, {
+    const auto mapping = get_uv_mapping(desc.name, {
         material->albedo_map ? &desc.tex_base_color : nullptr,
         material->metallic_map ? &desc.tex_metallic_roughness : nullptr,
         material->normal_map ? &desc.tex_normal : nullptr,
@@ -254,7 +263,8 @@ auto load_gltf_material(
         material->emissive_map ? &desc.tex_emissive : nullptr
     });
 
-    return material;
+    material->uv_transform = mapping.transform;
+    return std::pair {std::move(material), mapping.set};
 }
 
 auto load_gltf_images(
@@ -285,13 +295,19 @@ auto load_gltf_mesh(const fs::path& path) -> std::expected<std::unique_ptr<Node>
 
     auto images = load_gltf_images(gltf.materials, base_dir);
     auto materials = std::vector<std::shared_ptr<PBRMaterial>> {};
+    auto uv_sets = std::vector<int> {};
     materials.reserve(gltf.materials.size());
+    uv_sets.reserve(gltf.materials.size());
 
     for (const auto& desc : gltf.materials) {
-        materials.emplace_back(load_gltf_material(desc, base_dir, images));
+        auto [material, uv_set] = load_gltf_material(desc, base_dir, images);
+        materials.emplace_back(std::move(material));
+        uv_sets.emplace_back(uv_set);
     }
 
-    auto nodes_count = static_cast<int>(gltf.nodes.size());
+    // The first successfully loaded map determines both the UV set and its transform.
+    const auto entries = gltf.ParseNodes(uv_sets);
+    auto nodes_count = static_cast<int>(entries.size());
     auto nodes = std::vector<std::unique_ptr<Node>>(nodes_count);
     auto node_ptrs = std::vector<Node*>(nodes_count);
 
@@ -301,7 +317,7 @@ auto load_gltf_mesh(const fs::path& path) -> std::expected<std::unique_ptr<Node>
     }
 
     for (auto i = 0; i < nodes_count; ++i) {
-        const auto& entry = gltf.nodes[i];
+        const auto& entry = entries[i];
         auto* node = node_ptrs[i];
 
         if (!entry.name.empty()) {
@@ -325,7 +341,7 @@ auto load_gltf_mesh(const fs::path& path) -> std::expected<std::unique_ptr<Node>
                 if (has_material) {
                     material = load_gltf_material(
                         gltf.materials[primitive.material_index], base_dir, images
-                    );
+                    ).first;
                 }
                 material->flat_shaded = true;
             }

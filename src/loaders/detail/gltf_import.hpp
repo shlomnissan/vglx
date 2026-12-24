@@ -17,8 +17,11 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
+
+struct cgltf_data;
 
 namespace vglx::detail::gltf {
 
@@ -60,9 +63,11 @@ struct GLTFNodeEntry {
 };
 
 struct GLTFResult {
-    std::vector<GLTFNodeEntry> nodes;
+    std::unique_ptr<cgltf_data, void (*)(cgltf_data*)> data;
     std::vector<int> roots;
     std::vector<PBRMaterialDescriptor> materials;
+
+    [[nodiscard]] auto ParseNodes(std::span<const int> uv_sets) const -> std::vector<GLTFNodeEntry>;
 };
 
 [[nodiscard]] auto import(const fs::path& path) -> std::expected<GLTFResult, std::string>;

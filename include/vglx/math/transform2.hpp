@@ -16,10 +16,9 @@ namespace vglx {
 /**
  * @brief 2D affine transform with position, rotation, scale, and pivot.
  *
- * Transform2 represents a 2D transform that combines translation, rotation,
- * and non-uniform scaling around an arbitrary pivot point. It lazily builds
- * a @ref Matrix3 suitable for use in 2D rendering pipelines and UI
- * layouts.
+ * Transform2 applies local scale and then rotation around the pivot,
+ * followed by translation. It lazily builds a @ref Matrix3 suitable for
+ * use in 2D rendering pipelines and UI layouts.
  *
  * @ingroup MathGroup
  */
@@ -170,11 +169,12 @@ private:
     constexpr auto ComputeMatrix() const -> Matrix3 {
         const float rc = math::Cos(rotation);
         const float rs = math::Sin(rotation);
-        const float tx = -scale.x * (rc * pivot.x - rs * pivot.y) + pivot.x + position.x;
-        const float ty = -scale.y * (rs * pivot.x + rc * pivot.y) + pivot.y + position.y;
+        const auto scaled_pivot = scale * pivot;
+        const float tx = pivot.x - (rc * scaled_pivot.x - rs * scaled_pivot.y) + position.x;
+        const float ty = pivot.y - (rs * scaled_pivot.x + rc * scaled_pivot.y) + position.y;
         return Matrix3 {
-            scale.x * rc, -scale.x * rs, tx,
-            scale.y * rs,  scale.y * rc, ty,
+            scale.x * rc, -scale.y * rs, tx,
+            scale.x * rs,  scale.y * rc, ty,
             0.0f, 0.0f, 1.0f
         };
     }

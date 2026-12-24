@@ -69,7 +69,7 @@ struct Scene : public ExampleScene {
         quad_mesh = Add(vglx::Mesh::Create(quad, quad_material));
         quad_mesh->transform.SetPosition({0.15f, -0.1f, -0.15f});
 
-        auto triangle_material = vglx::UnlitMaterial::Create({.color = 0xFF9955u});
+        auto triangle_material = vglx::UnlitMaterial::Create();
         Add(vglx::Mesh::Create(triangle, triangle_material));
     }
 

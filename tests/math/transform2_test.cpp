@@ -119,6 +119,20 @@ TEST(Transform2, MultipleTransformations) {
     static_assert(m[2].y == 2.5f);
 }
 
+TEST(Transform2, ScalesBeforeRotatingAroundPivot) {
+    auto t = vglx::Transform2 {};
+    t.SetPivot({1.0f, 2.0f});
+    t.SetPosition({3.0f, 4.0f});
+    t.SetScale({2.0f, 3.0f});
+    t.SetRotation(vglx::math::pi_over_2);
+
+    EXPECT_MAT3_NEAR(t.Get(), {
+        0.0f, -3.0f, 10.0f,
+        2.0f,  0.0f,  4.0f,
+        0.0f,  0.0f,  1.0f
+    }, 1e-6f);
+}
+
 #pragma endregion
 
 #pragma region Cumulative Transformations

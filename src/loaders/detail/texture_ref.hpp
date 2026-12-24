@@ -22,6 +22,7 @@ struct TextureRef {
     Texture::Wrapping wrap_s {Texture::Wrapping::Repeat};
     Texture::Wrapping wrap_t {Texture::Wrapping::Repeat};
 
+    int uv_set {0};
     Vector2 uv_offset {0.0f, 0.0f};
     Vector2 uv_scale {1.0f, 1.0f};
 

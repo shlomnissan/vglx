@@ -10,6 +10,7 @@
 #include "loaders/detail/gltf_import.hpp"
 
 #include "vglx/math/matrix4.hpp"
+#include "vglx/math/utilities.hpp"
 #include "vglx/textures/texture.hpp"
 
 #include "geometries/generate_attributes.hpp"
@@ -25,7 +26,7 @@ namespace vglx::detail::gltf {
 
 namespace {
 
-auto create_geometry(cgltf_primitive* primitive) -> std::shared_ptr<vglx::Geometry> {
+auto create_geometry(cgltf_primitive* primitive, int uv_set) -> std::shared_ptr<vglx::Geometry> {
     if (primitive->type != cgltf_primitive_type_triangles) {
         Logger::Log(
             LogLevel::Warning,
@@ -35,7 +36,7 @@ auto create_geometry(cgltf_primitive* primitive) -> std::shared_ptr<vglx::Geomet
     }
     const auto* pos_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_position, 0);
     const auto* norm_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_normal, 0);
-    const auto* tex_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_texcoord, 0);
+    const auto* tex_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_texcoord, uv_set);
     const auto* tan_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_tangent, 0);
     const auto* color_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_color, 0);
 
@@ -45,6 +46,11 @@ auto create_geometry(cgltf_primitive* primitive) -> std::shared_ptr<vglx::Geomet
             "glTF skipped primitive without vertex positions"
         );
         return nullptr;
+    }
+
+    if (tex_ptr == nullptr && uv_set != 0) {
+        Logger::LogOnce(LogLevel::Warning, "glTF primitive is missing TEXCOORD_{}. Trying TEXCOORD_0", uv_set);
+        tex_ptr = cgltf_find_accessor(primitive, cgltf_attribute_type_texcoord, 0);
     }
 
     const auto has_normals = norm_ptr != nullptr;
@@ -140,7 +146,7 @@ auto create_geometry(cgltf_primitive* primitive) -> std::shared_ptr<vglx::Geomet
     return geometry;
 }
 
-auto parse_primitives(const cgltf_data* data) {
+auto parse_primitives(const cgltf_data* data, std::span<const int> uv_sets) {
     auto output = std::vector<std::vector<GLTFPrimitive>>(data->meshes_count);
 
     for (cgltf_size i = 0; i < data->meshes_count; ++i) {
@@ -149,7 +155,8 @@ auto parse_primitives(const cgltf_data* data) {
             auto primitive = &mesh->primitives[j];
             auto has_normals = cgltf_find_accessor(primitive, cgltf_attribute_type_normal, 0) != nullptr;
             auto index = primitive->material ? int(cgltf_material_index(data, primitive->material)) : -1;
-            if (auto geometry = create_geometry(primitive)) {
+            const auto uv_set = index >= 0 ? uv_sets[index] : 0;
+            if (auto geometry = create_geometry(primitive, uv_set)) {
                 output[i].emplace_back(GLTFPrimitive {
                     .geometry = std::move(geometry),
                     .material_index = index,
@@ -219,10 +226,16 @@ auto parse_texture(const cgltf_texture_view* view) {
         desc.wrap_t = get_wrap_mode(sampler->wrap_t);
     }
 
+    desc.uv_set = view->texcoord;
     if (view->has_transform) {
-        desc.uv_offset = {view->transform.offset[0], view->transform.offset[1]};
-        desc.uv_scale = {view->transform.scale[0],  view->transform.scale[1]};
-        desc.uv_rotation = view->transform.rotation;
+        const auto& transform = view->transform;
+        if (transform.has_texcoord) desc.uv_set = transform.texcoord;
+        desc.uv_scale = {transform.scale[0], transform.scale[1]};
+        desc.uv_rotation = -transform.rotation;
+        desc.uv_offset = {
+            transform.offset[0] - transform.scale[1] * math::Sin(transform.rotation),
+            1.0f - transform.scale[1] * math::Cos(transform.rotation) - transform.offset[1]
+        };
     }
 
     return desc;
@@ -318,9 +331,9 @@ auto decompose_matrix (GLTFNodeEntry &entry, const cgltf_float* mat) {
     entry.rotation = Quaternion {rotation};
 }
 
-auto parse_nodes(const cgltf_data* data) {
+auto parse_nodes(const cgltf_data* data, std::span<const int> uv_sets) {
     auto output = std::vector<GLTFNodeEntry>(data->nodes_count);
-    auto primitives = parse_primitives(data);
+    auto primitives = parse_primitives(data, uv_sets);
 
     for (cgltf_size i = 0; i < data->nodes_count; ++i) {
         const auto* node = &data->nodes[i];
@@ -370,6 +383,11 @@ auto get_roots(const cgltf_data* data) {
 
 }
 
+auto GLTFResult::ParseNodes(std::span<const int> uv_sets) const -> std::vector<GLTFNodeEntry> {
+    VGLX_ASSERT(uv_sets.size() == data->materials_count, "Expected one UV set per glTF material");
+    return parse_nodes(data.get(), uv_sets);
+}
+
 auto import(const fs::path& path) -> std::expected<GLTFResult, std::string> {
     auto options = cgltf_options {};
 
@@ -394,7 +412,7 @@ auto import(const fs::path& path) -> std::expected<GLTFResult, std::string> {
     }
 
     return GLTFResult {
-        .nodes = parse_nodes(data),
+        .data = std::move(guard),
         .roots = get_roots(data),
         .materials = parse_materials(data)
     };

@@ -13,10 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Changed
 
 - Moved texture transforms to materials so all maps on a material share the same UV transform (breaking)
+- 2D transforms now apply scale before rotation (breaking)
 
 ### Fixed
 
 - Correct face culling when a mesh, camera, or their parent has a mirrored transform
+- Correct glTF texture transforms when flipping the V coordinate on import
+- Honor glTF texture coordinate sets and `KHR_texture_transform.texCoord` overrides
 
 ## [0.5.0] - 2026-12-11
 
