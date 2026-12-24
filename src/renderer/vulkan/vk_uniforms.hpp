@@ -8,13 +8,23 @@
 #pragma once
 
 #include "vglx/math/color.hpp"
+#include "vglx/math/matrix3.hpp"
 #include "vglx/math/matrix4.hpp"
+#include "vglx/math/vector3.hpp"
 
 #include <cstddef>
 #include <span>
 #include <type_traits>
 
 namespace vglx {
+
+struct UniformMatrix3 {
+    alignas(16) Vector3 x;
+    alignas(16) Vector3 y;
+    alignas(16) Vector3 z;
+
+    explicit UniformMatrix3(const Matrix3& m) : x(m[0]), y(m[1]), z(m[2]) {}
+};
 
 struct SceneUniforms {
     alignas(16) Matrix4 view {1.0f};
@@ -27,6 +37,7 @@ struct DrawUniforms {
 
 struct UnlitMaterialUniforms {
     alignas(16) Color color {};
+    UniformMatrix3 uv_transform {Matrix3::Identity()};
 };
 
 template <typename T>

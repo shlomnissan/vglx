@@ -21,13 +21,18 @@ layout(std140, set = 1, binding = 0) uniform ub_Draw {
     mat4 u_Model;
 };
 
+layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
+    vec3 u_Color;
+    mat3 u_TextureTransform;
+};
+
 void main() {
     #ifdef USE_VERTEX_ATTR_COLOR
         v_Color = a_Color;
     #endif
 
     #ifdef USE_VERTEX_ATTR_UV
-        v_TexCoord = a_TexCoord;
+        v_TexCoord = (u_TextureTransform * vec3(a_TexCoord, 1.0)).xy;
     #endif
 
     gl_Position = u_Projection * u_View * u_Model * vec4(a_Position, 1.0);

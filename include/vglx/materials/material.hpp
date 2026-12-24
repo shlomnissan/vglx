@@ -10,6 +10,7 @@
 #include "vglx_export.h"
 
 #include "vglx/core/identity.hpp"
+#include "vglx/math/transform2.hpp"
 
 #include <string>
 
@@ -72,6 +73,14 @@ public:
         Always, ///< Always passes regardless of depth value.
         Never ///< Never passes regardless of depth value.
     };
+
+    /**
+     * @brief UV transform shared by all texture maps on this material.
+     *
+     * Use @ref Transform2 to translate, scale, or rotate the UV coordinates.
+     * Materials that share a texture can each use a different transform.
+     */
+    Transform2 uv_transform;
 
     /**
      * @brief Value in the range $[0.0, 1.0]$ indicating how transparent the material is.

@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Material depth bias accessor for checking whether a material uses polygon offset
 
+### Changed
+
+- Moved texture transforms to materials so all maps on a material share the same UV transform (breaking)
+
 ### Fixed
 
 - Correct face culling when a mesh, camera, or their parent has a mirrored transform

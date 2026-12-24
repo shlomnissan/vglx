@@ -225,18 +225,13 @@ auto Renderer::Impl::SetUniforms(
         program->SetUniform(Uniform::AlphaTest, &material->alpha_test);
     }
 
-    static const auto kIdentity = Matrix3::Identity();
-    program->SetUniform(Uniform::TextureTransform, &kIdentity);
+    const auto uv_transform = material->uv_transform.Get();
+    program->SetUniform(Uniform::TextureTransform, &uv_transform);
 
     const auto bind_texture = [&](Uniform uniform, const std::shared_ptr<Texture>& tex) {
         auto texture_unit = next_texture_unit++;
         if (textures_.Bind(tex, static_cast<uint8_t>(texture_unit)) == 0u) return;
         program->SetUniform(uniform, &texture_unit);
-
-        if (tex->GetType() == Texture::Type::Texture2D) {
-            const auto& transform = static_cast<Texture2D*>(tex.get())->transform.Get();
-            program->SetUniform(Uniform::TextureTransform, &transform);
-        }
     };
 
     if (scene->fog) {
@@ -395,11 +390,6 @@ auto Renderer::Impl::SetUniforms(
             const auto tex_unit = next_texture_unit++;
             if (textures_.Bind(tex, static_cast<uint8_t>(tex_unit)) == 0u) continue;
             program->SetUniform(name, &tex_unit);
-
-            if (tex->GetType() == Texture::Type::Texture2D) {
-                const auto& transform = static_cast<Texture2D*>(tex.get())->transform.Get();
-                program->SetUniform(Uniform::TextureTransform, &transform);
-            }
         }
 
         if (attrs->shadow_maps) {
@@ -599,8 +589,8 @@ auto Renderer::Impl::RenderShadowMaps(Scene* scene, Camera* camera) -> void {
                 program->SetUniform(Uniform::Opacity, &depth_material_->opacity);
                 program->SetUniform(Uniform::AlphaTest, &depth_material_->alpha_test);
 
-                static const auto kIdentity = Matrix3::Identity();
-                program->SetUniform(Uniform::TextureTransform, &kIdentity);
+                const auto uv_transform = material->uv_transform.Get();
+                program->SetUniform(Uniform::TextureTransform, &uv_transform);
 
                 const auto bind_alpha_texture = [&](
                     Uniform uniform,
@@ -609,10 +599,6 @@ auto Renderer::Impl::RenderShadowMaps(Scene* scene, Camera* camera) -> void {
                     auto texture_unit = next_texture_unit++;
                     if (textures_.Bind(tex, static_cast<uint8_t>(texture_unit)) == 0u) return;
                     program->SetUniform(uniform, &texture_unit);
-                    if (tex->GetType() == Texture::Type::Texture2D) {
-                        const auto& transform = static_cast<Texture2D*>(tex.get())->transform.Get();
-                        program->SetUniform(Uniform::TextureTransform, &transform);
-                    }
                 };
 
                 if (attrs.albedo_map) {

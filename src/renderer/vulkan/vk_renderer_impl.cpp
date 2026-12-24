@@ -38,10 +38,13 @@ namespace {
 
 using MaterialUniforms = std::variant<UnlitMaterialUniforms>;
 
-auto get_material_uniforms(const Material& material) -> std::optional<MaterialUniforms> {
+auto get_material_uniforms(Material& material) -> std::optional<MaterialUniforms> {
     if (material.GetType() == Material::Type::UnlitMaterial) {
-        const auto& m = static_cast<const UnlitMaterial&>(material);
-        return UnlitMaterialUniforms {.color = m.color};
+        auto& m = static_cast<UnlitMaterial&>(material);
+        return UnlitMaterialUniforms {
+            .color = m.color,
+            .uv_transform = UniformMatrix3 {m.uv_transform.Get()}
+        };
     }
 
     return std::nullopt;

@@ -10,6 +10,7 @@
 #include "vglx/materials/pbr_material.hpp"
 #include "vglx/materials/phong_material.hpp"
 #include "vglx/math/quaternion.hpp"
+#include "vglx/math/transform2.hpp"
 #include "vglx/scene/mesh.hpp"
 #include "vglx/scene/node.hpp"
 #include "vglx/textures/texture_2d.hpp"
@@ -23,6 +24,7 @@
 #include "utilities/thread_pool.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <vector>
 
 namespace vglx {
@@ -30,6 +32,44 @@ namespace vglx {
 namespace {
 
 using ImageRef = std::pair<std::string, std::shared_ptr<Image>>;
+
+auto get_uv_transform(
+    const std::string& material_name,
+    std::initializer_list<const detail::TextureRef*> maps
+) -> Transform2 {
+    auto transform = Transform2 {};
+
+    const detail::TextureRef* source = nullptr;
+
+    for (const auto* map : maps) {
+        if (map == nullptr) continue;
+
+        if (source == nullptr) {
+            source = map;
+            transform.SetScale(map->uv_scale);
+            transform.SetPosition(map->uv_offset);
+            transform.SetRotation(map->uv_rotation);
+        } else {
+            auto conflict =
+                map->uv_scale != source->uv_scale ||
+                map->uv_offset != source->uv_offset ||
+                map->uv_rotation != source->uv_rotation;
+
+            if (conflict) {
+                Logger::LogOnce(
+                    LogLevel::Warning,
+                    "Conflicting UV transforms in material '{}'. Using the transform from '{}'",
+                    material_name.empty() ? "<unnamed>" : material_name,
+                    source->uri
+                );
+
+                break;
+            }
+        }
+    }
+
+    return transform;
+}
 
 auto load_texture(
     const detail::TextureRef& ref,
@@ -69,10 +109,6 @@ auto load_texture(
         ref.min_filter == Texture::MinFilter::LinearMipmapNearest  ||
         ref.min_filter == Texture::MinFilter::NearestMipmapLinear  ||
         ref.min_filter == Texture::MinFilter::LinearMipmapLinear;
-
-    texture->transform.SetScale(ref.uv_scale);
-    texture->transform.SetPosition(ref.uv_offset);
-    texture->transform.SetRotation(ref.uv_rotation);
 
     return texture;
 }
@@ -120,6 +156,14 @@ auto load_obj_material(
     material->normal_map = load_texture(desc.tex_normal, dir, Linear, images);
     material->specular_map = load_texture(desc.tex_specular, dir, Linear, images);
     material->emissive_map = load_texture(desc.tex_emissive, dir, sRGB, images);
+
+    material->uv_transform = get_uv_transform(desc.name, {
+        material->albedo_map ? &desc.tex_diffuse : nullptr,
+        material->alpha_map ? &desc.tex_alpha : nullptr,
+        material->normal_map ? &desc.tex_normal : nullptr,
+        material->specular_map ? &desc.tex_specular : nullptr,
+        material->emissive_map ? &desc.tex_emissive : nullptr
+    });
 
     if (material->albedo_map) {
         material->color = 0xFFFFFFu;
@@ -186,7 +230,7 @@ auto load_gltf_material(
 ) {
     using enum Texture::ColorSpace;
 
-    return PBRMaterial::Create({
+    auto material = PBRMaterial::Create({
         .color = desc.base_color,
         .emissive_color = desc.emissive,
         .ao_intensity = desc.ao_intensity,
@@ -201,6 +245,16 @@ auto load_gltf_material(
         .normal_map = load_texture(desc.tex_normal, dir, Linear, images),
         .roughness_map = load_texture(desc.tex_metallic_roughness, dir, Linear, images),
     });
+
+    material->uv_transform = get_uv_transform(desc.name, {
+        material->albedo_map ? &desc.tex_base_color : nullptr,
+        material->metallic_map ? &desc.tex_metallic_roughness : nullptr,
+        material->normal_map ? &desc.tex_normal : nullptr,
+        material->ao_map ? &desc.tex_occlusion : nullptr,
+        material->emissive_map ? &desc.tex_emissive : nullptr
+    });
+
+    return material;
 }
 
 auto load_gltf_images(

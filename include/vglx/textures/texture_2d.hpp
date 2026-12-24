@@ -9,7 +9,6 @@
 
 #include "vglx_export.h"
 
-#include "vglx/math/transform2.hpp"
 #include "vglx/textures/image.hpp"
 #include "vglx/textures/texture.hpp"
 
@@ -66,16 +65,6 @@ public:
     [[nodiscard]] auto GetType() const -> Texture::Type override {
         return Texture::Type::Texture2D;
     }
-
-    /**
-     * @brief UV transform applied to texture coordinates when sampling.
-     *
-     * Modify it directly through the @ref Transform2 interface (for example
-     * @ref Transform2::SetScale, @ref Transform2::SetPosition, or
-     * @ref Transform2::SetRotation) to translate, scale, or rotate the
-     * texture. The renderer reads the resulting matrix each frame.
-     */
-    Transform2 transform;
 };
 
 }

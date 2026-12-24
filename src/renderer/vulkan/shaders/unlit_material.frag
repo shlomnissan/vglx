@@ -12,6 +12,7 @@ layout(location = 0) out vec4 o_FragColor;
 
 layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     vec3 u_Color;
+    mat3 u_TextureTransform;
 };
 
 #ifdef USE_BASE_COLOR_MAP

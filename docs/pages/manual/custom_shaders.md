@@ -219,7 +219,7 @@ The sampler is declared in the fragment shader like any other uniform and the en
 uniform sampler2D u_MyTexture;
 ```
 
-Sampling requires texture coordinates which the geometry provides through the `a_TexCoord` attribute. When a bound texture defines a [UV transform](/reference/textures/texture2d), the engine uploads it through the `u_TextureTransform` uniform.
+The geometry provides texture coordinates through the `a_TexCoord` attribute. The engine exposes [Material::uv_transform](/reference/materials/material#variable-uv-transform) through the `u_TextureTransform` uniform. Apply it to the UVs in your vertex shader to share the transform across texture maps.
 
 ## Debugging Shaders
 
