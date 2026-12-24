@@ -35,14 +35,14 @@ struct VKDescriptorCounts {
 struct VKDescriptorSetLayout {
     VkDescriptorSetLayout handle {VK_NULL_HANDLE};
     VKDescriptorCounts counts {};
+    std::vector<VkDescriptorSetLayoutBinding> bindings {};
 };
 
 struct VKProgram {
     VKProgramKey shaders;
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
-    VKDescriptorSetLayout texture_layout {};
-    std::vector<VkDescriptorSetLayoutBinding> texture_bindings {};
+    const VKDescriptorSetLayout* texture_layout {nullptr};
 
     bool uses_scene_layout {false};
     bool uses_draw_layout {false};
@@ -55,6 +55,7 @@ struct VKPrograms {
 
     VKDescriptorSetLayout scene_layout {};
     VKDescriptorSetLayout draw_layout {};
+    std::deque<VKDescriptorSetLayout> texture_layouts {};
 
     explicit VKPrograms(const VulkanDevice& device) : device(device) {}
 
@@ -67,6 +68,8 @@ struct VKPrograms {
     auto Initialize() -> VulkanResult<void>;
 
     auto GetProgram(const VKShader& vertex, const VKShader& fragment) -> VulkanResult<const VKProgram*>;
+
+    auto GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*>;
 
     auto Destroy() -> void;
 

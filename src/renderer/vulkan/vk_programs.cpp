@@ -10,7 +10,6 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <format>
 #include <utility>
@@ -98,30 +97,40 @@ auto validate_draw_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
     return {};
 }
 
-auto create_texture_layout(const VulkanDevice& device, const DescriptorSetInfo& set) -> VulkanResult<VKDescriptorSetLayout> {
+auto create_descriptor_set_layout(const VulkanDevice& device, std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<VKDescriptorSetLayout> {
     auto counts = VKDescriptorCounts {};
-    for (const auto& binding : set.bindings) {
-        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
-            return vk_error(std::format("Texture set 2 requires a combined image sampler at binding {}", binding.binding));
+    for (const auto& binding : bindings) {
+        switch (binding.descriptorType) {
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                counts.uniform_buffers += binding.descriptorCount;
+                break;
+            case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                counts.storage_buffers += binding.descriptorCount;
+                break;
+            case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+                counts.combined_image_samplers += binding.descriptorCount;
+                break;
+            default:
+                return vk_error(std::format("Unsupported descriptor type at binding {}", binding.binding));
         }
-        counts.combined_image_samplers += binding.descriptorCount;
     }
 
-    auto layout = vk_create_descriptor_set_layout(device, set.bindings);
+    auto layout = vk_create_descriptor_set_layout(device, bindings);
     if (!layout.has_value()) {
         return std::unexpected(layout.error());
     }
 
     return VKDescriptorSetLayout {
         .handle = layout.value(),
-        .counts = counts
+        .counts = counts,
+        .bindings = std::move(bindings)
     };
 }
 
 }
 
 auto VKPrograms::Initialize() -> VulkanResult<void> {
-    auto scene = vk_create_descriptor_set_layout(device, std::array {
+    auto scene = create_descriptor_set_layout(device, {
         VkDescriptorSetLayoutBinding {
             .binding = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -135,12 +144,9 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
         return std::unexpected(scene.error());
     }
 
-    scene_layout = VKDescriptorSetLayout {
-        .handle = scene.value(),
-        .counts = {.uniform_buffers = 1}
-    };
+    scene_layout = std::move(scene.value());
 
-    auto draw = vk_create_descriptor_set_layout(device, std::array {
+    auto draw = create_descriptor_set_layout(device, {
         VkDescriptorSetLayoutBinding {
             .binding = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -160,10 +166,7 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
         return std::unexpected(draw.error());
     }
 
-    draw_layout = VKDescriptorSetLayout {
-        .handle = draw.value(),
-        .counts = {.uniform_buffers = 2}
-    };
+    draw_layout = std::move(draw.value());
 
     return {};
 }
@@ -206,15 +209,13 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
             }
             handles.push_back(draw_layout.handle);
         } else if (i == kTextureDescriptorSetIndex) {
-            auto layout = create_texture_layout(device, set);
+            auto layout = GetTextureLayout(std::move(set.bindings));
             if (!layout.has_value()) {
                 return std::unexpected(layout.error());
             }
 
             program.texture_layout = layout.value();
-            program.texture_bindings = std::move(set.bindings);
-
-            handles.push_back(program.texture_layout.handle);
+            handles.push_back(program.texture_layout->handle);
         }
     }
 
@@ -225,7 +226,6 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     });
 
     if (!pipeline_layout.has_value()) {
-        vk_destroy_descriptor_set_layout(device, program.texture_layout.handle);
         return std::unexpected(pipeline_layout.error());
     }
 
@@ -234,19 +234,50 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     return &cache.emplace_back(std::move(program));
 }
 
+auto VKPrograms::GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*> {
+    std::ranges::sort(bindings, {}, &VkDescriptorSetLayoutBinding::binding);
+
+    for (const auto& layout : texture_layouts) {
+        const auto matches = std::ranges::equal(layout.bindings, bindings, [](const auto& a, const auto& b) {
+            return a.binding == b.binding &&
+                   a.descriptorType == b.descriptorType &&
+                   a.descriptorCount == b.descriptorCount &&
+                   a.stageFlags == b.stageFlags;
+        });
+
+        if (matches) return &layout;
+    }
+
+    for (const auto& binding : bindings) {
+        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
+            return vk_error("Texture set requires a combined image sampler");
+        }
+    }
+
+    auto layout = create_descriptor_set_layout(device, std::move(bindings));
+    if (!layout.has_value()) {
+        return std::unexpected(layout.error());
+    }
+
+    return &texture_layouts.emplace_back(std::move(layout.value()));
+}
+
 auto VKPrograms::Destroy() -> void {
-    vk_destroy_descriptor_set_layout(device, scene_layout.handle);
-    vk_destroy_descriptor_set_layout(device, draw_layout.handle);
-
-    scene_layout.handle = VK_NULL_HANDLE;
-    draw_layout.handle = VK_NULL_HANDLE;
-
     for (const auto& program : cache) {
         vk_destroy_pipeline_layout(device, program.pipeline_layout);
-        vk_destroy_descriptor_set_layout(device, program.texture_layout.handle);
     }
 
     cache.clear();
+
+    vk_destroy_descriptor_set_layout(device, scene_layout.handle);
+    vk_destroy_descriptor_set_layout(device, draw_layout.handle);
+    for (const auto& layout : texture_layouts) {
+        vk_destroy_descriptor_set_layout(device, layout.handle);
+    }
+
+    scene_layout = {};
+    draw_layout = {};
+    texture_layouts.clear();
 }
 
 VKPrograms::~VKPrograms() {

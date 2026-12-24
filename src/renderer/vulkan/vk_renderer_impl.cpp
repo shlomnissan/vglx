@@ -418,7 +418,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
     }
 
-    if (program.value()->texture_layout.handle != VK_NULL_HANDLE) {
+    if (program.value()->texture_layout != nullptr) {
         auto result = BindTextures(cmd, *program.value(), *material);
         if (!result.has_value()) {
             return handle_texture_error(renderable, result.error());
@@ -703,13 +703,14 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 }
 
 auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program, const Material& material) -> VulkanResult<void> {
+    const auto& layout = *program.texture_layout;
     auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count)> {};
-    if (program.texture_bindings.size() > bindings.size()) {
+    if (layout.bindings.size() > bindings.size()) {
         return vk_error("Texture set exceeds the number of supported material maps");
     }
 
     auto count = std::size_t {0};
-    for (const auto& binding : program.texture_bindings) {
+    for (const auto& binding : layout.bindings) {
         if (binding.descriptorCount != 1) {
             return vk_error(std::format("Texture arrays are unsupported at binding {}", binding.binding));
         }
@@ -726,7 +727,7 @@ auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program,
     }
 
     auto& frame = frames_[current_frame_];
-    auto texture_set = frame.AllocateTextureSet(device_, program.texture_layout, std::span {bindings}.first(count));
+    auto texture_set = frame.AllocateTextureSet(device_, layout, std::span {bindings}.first(count));
     if (!texture_set.has_value()) {
         return std::unexpected(texture_set.error());
     }
