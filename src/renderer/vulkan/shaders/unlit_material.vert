@@ -2,6 +2,8 @@
 
 layout(location = 0) in vec3 a_Position;
 
+layout(location = 0) out float v_ViewDepth;
+
 #ifdef USE_VERTEX_ATTR_UV
     layout(location = 1) in vec2 a_TexCoord;
     layout(location = 1) out vec2 v_TexCoord;
@@ -15,6 +17,11 @@ layout(location = 0) in vec3 a_Position;
 layout(std140, set = 0, binding = 0) uniform ub_Scene {
     mat4 u_View;
     mat4 u_Projection;
+    vec3 u_FogColor;
+    float u_FogDensity;
+    float u_FogNear;
+    float u_FogFar;
+    uint u_FogMode;
 };
 
 layout(std140, set = 1, binding = 0) uniform ub_Draw {
@@ -26,6 +33,7 @@ layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     float u_Opacity;
     float u_AlphaTest;
     bool u_Transparent;
+    bool u_Fog;
     mat3 u_TextureTransform;
 };
 
@@ -38,5 +46,8 @@ void main() {
         v_TexCoord = (u_TextureTransform * vec3(a_TexCoord, 1.0)).xy;
     #endif
 
-    gl_Position = u_Projection * u_View * u_Model * vec4(a_Position, 1.0);
+    vec4 view_position = u_View * u_Model * vec4(a_Position, 1.0);
+    v_ViewDepth = -view_position.z;
+
+    gl_Position = u_Projection * view_position;
 }

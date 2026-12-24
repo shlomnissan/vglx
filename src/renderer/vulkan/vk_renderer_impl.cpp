@@ -8,6 +8,7 @@
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
 #include "vglx/materials/unlit_material.hpp"
+#include "vglx/scene/fog.hpp"
 #include "vglx/textures/texture_2d.hpp"
 
 #include "core/window_impl.hpp"
@@ -46,6 +47,7 @@ auto get_material_uniforms(Material& material) -> std::optional<MaterialUniforms
             .opacity = m.opacity,
             .alpha_test = m.alpha_test,
             .transparent = m.transparent,
+            .fog = m.fog,
             .uv_transform = UniformMatrix3 {m.uv_transform.Get()}
         };
     }
@@ -286,10 +288,27 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
-    auto scene_set = frames_[current_frame_].AllocateUniformSet(device_, programs_.scene_layout, as_uniform_bytes(SceneUniforms {
+    auto scene_uniforms = SceneUniforms {
         .view = camera->view_matrix,
         .projection = camera->projection_matrix
-    }));
+    };
+
+    if (scene->fog.has_value()) {
+        const auto& fog = scene->fog.value();
+        scene_uniforms.fog_color = fog.color;
+        scene_uniforms.fog_density = fog.density;
+        scene_uniforms.fog_near = fog.near;
+        scene_uniforms.fog_far = fog.far;
+        scene_uniforms.fog_mode = fog.type == Fog::Type::Linear
+            ? SceneUniforms::FogMode::Linear
+            : SceneUniforms::FogMode::Exponential;
+    }
+
+    auto scene_set = frames_[current_frame_].AllocateUniformSet(
+        device_,
+        programs_.scene_layout,
+        as_uniform_bytes(scene_uniforms)
+    );
 
     if (!scene_set.has_value()) {
         return std::unexpected(scene_set.error());

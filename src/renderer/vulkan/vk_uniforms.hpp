@@ -28,8 +28,15 @@ struct UniformMatrix3 {
 };
 
 struct SceneUniforms {
+    enum class FogMode : uint32_t { Disabled = 0, Linear = 1, Exponential = 2 };
+
     alignas(16) Matrix4 view {1.0f};
     alignas(16) Matrix4 projection {1.0f};
+    alignas(16) Color fog_color {};
+    float fog_density {0.0f};
+    float fog_near {0.0f};
+    float fog_far {0.0f};
+    FogMode fog_mode {FogMode::Disabled};
 };
 
 struct DrawUniforms {
@@ -41,6 +48,7 @@ struct UnlitMaterialUniforms {
     float opacity {1.0f};
     float alpha_test {0.0f};
     uint32_t transparent {0};
+    uint32_t fog {1};
     UniformMatrix3 uv_transform {Matrix3::Identity()};
 };
 
