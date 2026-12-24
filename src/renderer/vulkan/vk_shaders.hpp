@@ -29,6 +29,7 @@ struct VKShaderProperties {
     Material::Type material;
 
     bool use_vertex_color {false};
+    bool use_vertex_uv {false};
     bool use_base_color_map {false};
     bool use_alpha_map {false};
 

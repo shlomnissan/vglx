@@ -334,21 +334,29 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     const auto geometry = renderable.GetGeometry();
-    const auto alpha_test = material->alpha_test > 0.0f;
-    const auto use_alpha_map = (material->transparent || alpha_test) &&
-        get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
 
-    const auto shader_properties = VKShaderProperties {
+    const auto use_alpha_test = material->alpha_test > 0.0f;
+    const auto use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr;
+    const auto use_alpha_map = (material->transparent || use_alpha_test) && get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
+    const auto use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr;
+    const auto use_vertex_uv = use_base_color_map || use_alpha_map;
+
+    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, VKShaderProperties {
         .material = material->GetType(),
-        .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr,
-        .use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr,
-        .use_alpha_map = use_alpha_map
-    };
+        .use_vertex_color = use_vertex_color,
+        .use_vertex_uv = use_vertex_uv
+    });
 
-    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
     if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
 
-    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, shader_properties);
+    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, VKShaderProperties {
+        .material = material->GetType(),
+        .use_vertex_color = use_vertex_color,
+        .use_vertex_uv = use_vertex_uv,
+        .use_base_color_map = use_base_color_map,
+        .use_alpha_map = use_alpha_map
+    });
+
     if (!fragment_shader.has_value()) return std::unexpected(fragment_shader.error());
 
     auto program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
@@ -424,7 +432,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             .sample_count = sample_count_
         },
         .constants = {
-            .use_alpha_test = alpha_test,
+            .use_alpha_test = use_alpha_test,
             .premultiply_alpha = premultiply_alpha
         }
     });
