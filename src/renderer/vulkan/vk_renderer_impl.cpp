@@ -43,6 +43,7 @@ auto get_material_uniforms(Material& material) -> std::optional<MaterialUniforms
         auto& m = static_cast<UnlitMaterial&>(material);
         return UnlitMaterialUniforms {
             .color = m.color,
+            .opacity = m.transparent ? m.opacity : 1.0f,
             .uv_transform = UniformMatrix3 {m.uv_transform.Get()}
         };
     }
@@ -295,19 +296,21 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     render_lists_.ProcessScene(scene, camera);
 
     auto drawn = std::size_t {0};
-    for (auto* renderable : render_lists_.Opaque()) {
-        const auto mirrored = renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored;
-        vkCmdSetFrontFace(cmd, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    for (const auto list : {render_lists_.Opaque(), render_lists_.Transparent()}) {
+        for (auto* renderable : list) {
+            const auto mirrored = renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored;
+            vkCmdSetFrontFace(cmd, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
 
-        auto result = RenderObject(cmd, *renderable, scene_set.value());
-        if (!result.has_value()) {
-            auto error = result.error();
-            error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
-            return std::unexpected(std::move(error));
-        }
+            auto result = RenderObject(cmd, *renderable, scene_set.value());
+            if (!result.has_value()) {
+                auto error = result.error();
+                error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
+                return std::unexpected(std::move(error));
+            }
 
-        if (result.value()) {
-            ++drawn;
+            if (result.value()) {
+                ++drawn;
+            }
         }
     }
 

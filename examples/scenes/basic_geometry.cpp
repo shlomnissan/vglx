@@ -66,10 +66,16 @@ struct Scene : public ExampleScene {
         }
 
         auto quad_material = vglx::UnlitMaterial::Create({.texture_map = texture.value_or(nullptr)});
+        quad_material->side = vglx::Material::Side::TwoSided;
+
         quad_mesh = Add(vglx::Mesh::Create(quad, quad_material));
         quad_mesh->transform.SetPosition({0.15f, -0.1f, -0.15f});
 
         auto triangle_material = vglx::UnlitMaterial::Create();
+        triangle_material->side = vglx::Material::Side::TwoSided;
+        triangle_material->transparent = true;
+        triangle_material->opacity = 0.7f;
+
         Add(vglx::Mesh::Create(triangle, triangle_material));
     }
 

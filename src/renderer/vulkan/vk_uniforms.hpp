@@ -37,6 +37,7 @@ struct DrawUniforms {
 
 struct UnlitMaterialUniforms {
     alignas(16) Color color {};
+    float opacity {1.0f};
     UniformMatrix3 uv_transform {Matrix3::Identity()};
 };
 

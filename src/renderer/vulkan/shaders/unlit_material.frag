@@ -12,6 +12,7 @@ layout(location = 0) out vec4 o_FragColor;
 
 layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     vec3 u_Color;
+    float u_Opacity;
     mat3 u_TextureTransform;
 };
 
@@ -30,5 +31,5 @@ void main() {
         color *= texture(u_BaseColorMap, v_TexCoord).rgb;
     #endif
 
-    o_FragColor = vec4(color, 1.0);
+    o_FragColor = vec4(color, u_Opacity);
 }
