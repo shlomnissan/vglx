@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted } from 'vue';
 
-const url = 'https://github.com/shlomnissan/vglx'
-const stars = ref<string | null>(null)
+const url = 'https://github.com/shlomnissan/vglx';
+const stars = ref<string | null>(null);
 
 onMounted(async () => {
   try {
-    const res = await fetch('https://api.github.com/repos/shlomnissan/vglx')
-    if (!res.ok) return
-    const { stargazers_count: n } = await res.json()
-    stars.value = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : `${n}`
+    const res = await fetch('https://api.github.com/repos/shlomnissan/vglx');
+    if (!res.ok) return;
+    const { stargazers_count: n } = await res.json();
+    stars.value = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : `${n}`;
   } catch {
     // Ignore — the button still links to GitHub.
   }
-})
+});
 </script>
 
 <template>

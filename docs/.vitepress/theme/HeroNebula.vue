@@ -1,30 +1,30 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vitepress'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { useRouter } from 'vitepress';
 
-const canvas = ref<HTMLCanvasElement | null>(null)
-const showContent = ref(false)
-const warping = ref(false)
-const router = useRouter()
+const canvas = ref<HTMLCanvasElement | null>(null);
+const showContent = ref(false);
+const warping = ref(false);
+const router = useRouter();
 
-const MAX_PIXEL_RATIO = 2
-const GAS_SCALE = 0.5
-const STAR_CAPACITY = 16000
-const STAR_AREA = 380
-const STAR_SEED = 11
-const STAR_STRIDE = 7
+const MAX_PIXEL_RATIO = 2;
+const GAS_SCALE = 0.5;
+const STAR_CAPACITY = 16000;
+const STAR_AREA = 380;
+const STAR_SEED = 11;
+const STAR_STRIDE = 7;
 
-const STAR_FADE_START = 0.15
-const STAR_FADE_END = 1.05
-const GAS_FADE_START = 0.65
-const MOTION_START = 1.75
-const WARP_DURATION = 2000
-const WARP_SPEED = 900
+const STAR_FADE_START = 0.15;
+const STAR_FADE_END = 1.05;
+const GAS_FADE_START = 0.65;
+const MOTION_START = 1.75;
+const WARP_DURATION = 2000;
+const WARP_SPEED = 900;
 
 const SCREEN_VERT = `#version 300 es
 void main() {
   gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0 - 1.0, float(gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0);
-}`
+}`;
 
 const GAS_FRAG = `#version 300 es
 precision highp float;
@@ -105,7 +105,7 @@ void main() {
   vec3 color = mix(BG, DEEP, smoothstep(0.26, 0.92, height));
   color += tint * (density * (min(frame, 1.0) + CORE * core) + 0.12 * cloud * core) * shield * GLOW;
   o_color = vec4(mix(BG, color, u_opacity), 1.0);
-}`
+}`;
 
 const BLIT_FRAG = `#version 300 es
 precision highp float;
@@ -123,7 +123,7 @@ void main() {
   vec3 color = texture(u_gas, gl_FragCoord.xy / u_resolution).rgb;
   color += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
   o_color = vec4(color, 1.0);
-}`
+}`;
 
 const STAR_VERT = `#version 300 es
 in vec3 a_position;
@@ -181,7 +181,7 @@ void main() {
 
   v_light = starColor(a_look.y) * luminosity * fade * twinkle * shield * BRIGHTNESS * u_opacity;
   v_shape = vec3(size, u_pixelRatio * (0.55 + 0.3 * a_look.x), trailLength);
-}`
+}`;
 
 const STAR_FRAG = `#version 300 es
 precision highp float;
@@ -198,346 +198,355 @@ void main() {
   float halo = 0.14 * exp(-distSq / (2.0 * haloRadius * haloRadius));
   float taper = v_shape.z > 0.0 ? mix(0.1, 1.0, clamp(1.0 + v_offset.x / v_shape.z, 0.0, 1.0)) : 1.0;
   o_color = vec4(v_light * (core + halo) * taper, 1.0);
-}`
+}`;
 
-type Uniforms = Record<string, WebGLUniformLocation | null>
+type Uniforms = Record<string, WebGLUniformLocation | null>;
 
-let gl: WebGL2RenderingContext | null = null
-let gas: WebGLProgram | null = null
-let blit: WebGLProgram | null = null
-let stars: WebGLProgram | null = null
-let gasUniforms: Uniforms = {}
-let blitUniforms: Uniforms = {}
-let starUniforms: Uniforms = {}
-let screenArray: WebGLVertexArrayObject | null = null
-let starArray: WebGLVertexArrayObject | null = null
-let gasTarget: WebGLFramebuffer | null = null
-let gasTexture: WebGLTexture | null = null
-let gasFloat = false
-let gasSize = [1, 1]
-let starCount = 0
-let frameRequest = 0
-let lastFrameTime = 0
-let elapsed = 0
-let onScreen = true
-let navBar: HTMLElement | null = null
-let visibilityObserver: IntersectionObserver | null = null
-let resizeObserver: ResizeObserver | null = null
-let reducedMotion: MediaQueryList | null = null
-let gettingStarted: HTMLAnchorElement | null = null
-let warpTimeout = 0
-let warpStartedAt = 0
-let warpMotionTime = 0
+let gl: WebGL2RenderingContext | null = null;
+let gas: WebGLProgram | null = null;
+let blit: WebGLProgram | null = null;
+let stars: WebGLProgram | null = null;
+let gasUniforms: Uniforms = {};
+let blitUniforms: Uniforms = {};
+let starUniforms: Uniforms = {};
+let screenArray: WebGLVertexArrayObject | null = null;
+let starArray: WebGLVertexArrayObject | null = null;
+let gasTarget: WebGLFramebuffer | null = null;
+let gasTexture: WebGLTexture | null = null;
+let gasFloat = false;
+let gasSize = [1, 1];
+let starCount = 0;
+let frameRequest = 0;
+let lastFrameTime = 0;
+let elapsed = 0;
+let onScreen = true;
+let navBar: HTMLElement | null = null;
+let visibilityObserver: IntersectionObserver | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let reducedMotion: MediaQueryList | null = null;
+let gettingStarted: HTMLAnchorElement | null = null;
+let warpTimeout = 0;
+let warpStartedAt = 0;
+let warpMotionTime = 0;
 
 function compile(type: number, source: string) {
-  const shader = gl!.createShader(type)!
-  gl!.shaderSource(shader, source)
-  gl!.compileShader(shader)
+  const shader = gl!.createShader(type)!;
+  gl!.shaderSource(shader, source);
+  gl!.compileShader(shader);
   if (!gl!.getShaderParameter(shader, gl!.COMPILE_STATUS)) {
-    console.error('[HeroNebula]', gl!.getShaderInfoLog(shader))
-    gl!.deleteShader(shader)
-    return null
+    console.error('[HeroNebula]', gl!.getShaderInfoLog(shader));
+    gl!.deleteShader(shader);
+    return null;
   }
-  return shader
+  return shader;
 }
 
 function link(vertexSource: string, fragmentSource: string) {
-  const vertexShader = compile(gl!.VERTEX_SHADER, vertexSource)
-  const fragmentShader = compile(gl!.FRAGMENT_SHADER, fragmentSource)
-  if (!vertexShader || !fragmentShader) return null
-  const program = gl!.createProgram()!
-  gl!.attachShader(program, vertexShader)
-  gl!.attachShader(program, fragmentShader)
-  gl!.linkProgram(program)
-  gl!.deleteShader(vertexShader)
-  gl!.deleteShader(fragmentShader)
+  const vertexShader = compile(gl!.VERTEX_SHADER, vertexSource);
+  const fragmentShader = compile(gl!.FRAGMENT_SHADER, fragmentSource);
+  if (!vertexShader || !fragmentShader) return null;
+  const program = gl!.createProgram()!;
+  gl!.attachShader(program, vertexShader);
+  gl!.attachShader(program, fragmentShader);
+  gl!.linkProgram(program);
+  gl!.deleteShader(vertexShader);
+  gl!.deleteShader(fragmentShader);
   if (!gl!.getProgramParameter(program, gl!.LINK_STATUS)) {
-    console.error('[HeroNebula]', gl!.getProgramInfoLog(program))
-    return null
+    console.error('[HeroNebula]', gl!.getProgramInfoLog(program));
+    return null;
   }
-  return program
+  return program;
 }
 
 function uniforms(program: WebGLProgram, names: string[]) {
-  const locations: Uniforms = {}
-  for (const name of names) locations[name] = gl!.getUniformLocation(program, `u_${name}`)
-  return locations
+  const locations: Uniforms = {};
+  for (const name of names) locations[name] = gl!.getUniformLocation(program, `u_${name}`);
+  return locations;
 }
 
 function random(seed: number) {
   return () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 function makeStars() {
-  const next = random(STAR_SEED)
-  const data = new Float32Array(STAR_CAPACITY * STAR_STRIDE)
+  const next = random(STAR_SEED);
+  const data = new Float32Array(STAR_CAPACITY * STAR_STRIDE);
   for (let i = 0; i < data.length; i += STAR_STRIDE) {
-    data[i] = next() * 2 - 1
-    data[i + 1] = next() * 2 - 1
-    data[i + 2] = next()
-    data[i + 3] = 0.07 + 0.93 * Math.pow(next(), 4.5)
-    data[i + 4] = next()
-    data[i + 5] = next() * Math.PI * 2
-    data[i + 6] = 0.5 + 2.2 * next()
+    data[i] = next() * 2 - 1;
+    data[i + 1] = next() * 2 - 1;
+    data[i + 2] = next();
+    data[i + 3] = 0.07 + 0.93 * Math.pow(next(), 4.5);
+    data[i + 4] = next();
+    data[i + 5] = next() * Math.PI * 2;
+    data[i + 6] = 0.5 + 2.2 * next();
   }
-  return data
+  return data;
 }
 
 function init(el: HTMLCanvasElement) {
-  gl = el.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' })
-  if (!gl) return false
-  gas = link(SCREEN_VERT, GAS_FRAG)
-  blit = link(SCREEN_VERT, BLIT_FRAG)
-  stars = link(STAR_VERT, STAR_FRAG)
-  if (!gas || !blit || !stars) return false
+  gl = el.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' });
+  if (!gl) return false;
+  gas = link(SCREEN_VERT, GAS_FRAG);
+  blit = link(SCREEN_VERT, BLIT_FRAG);
+  stars = link(STAR_VERT, STAR_FRAG);
+  if (!gas || !blit || !stars) return false;
 
-  gasUniforms = uniforms(gas, ['resolution', 'time', 'opacity', 'shield'])
-  blitUniforms = uniforms(blit, ['gas', 'resolution'])
-  starUniforms = uniforms(stars, ['resolution', 'focus', 'reach', 'pixelRatio', 'time', 'travel', 'streak', 'opacity', 'shield'])
+  gasUniforms = uniforms(gas, ['resolution', 'time', 'opacity', 'shield']);
+  blitUniforms = uniforms(blit, ['gas', 'resolution']);
+  starUniforms = uniforms(stars, ['resolution', 'focus', 'reach', 'pixelRatio', 'time', 'travel', 'streak', 'opacity', 'shield']);
 
-  screenArray = gl.createVertexArray()
+  screenArray = gl.createVertexArray();
 
-  starArray = gl.createVertexArray()
-  gl.bindVertexArray(starArray)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, makeStars(), gl.STATIC_DRAW)
-  const bytes = STAR_STRIDE * 4
-  const position = gl.getAttribLocation(stars, 'a_position')
-  gl.enableVertexAttribArray(position)
-  gl.vertexAttribPointer(position, 3, gl.FLOAT, false, bytes, 0)
-  gl.vertexAttribDivisor(position, 1)
-  const look = gl.getAttribLocation(stars, 'a_look')
-  gl.enableVertexAttribArray(look)
-  gl.vertexAttribPointer(look, 4, gl.FLOAT, false, bytes, 12)
-  gl.vertexAttribDivisor(look, 1)
+  starArray = gl.createVertexArray();
+  gl.bindVertexArray(starArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, makeStars(), gl.STATIC_DRAW);
+  const bytes = STAR_STRIDE * 4;
+  const position = gl.getAttribLocation(stars, 'a_position');
+  gl.enableVertexAttribArray(position);
+  gl.vertexAttribPointer(position, 3, gl.FLOAT, false, bytes, 0);
+  gl.vertexAttribDivisor(position, 1);
+  const look = gl.getAttribLocation(stars, 'a_look');
+  gl.enableVertexAttribArray(look);
+  gl.vertexAttribPointer(look, 4, gl.FLOAT, false, bytes, 12);
+  gl.vertexAttribDivisor(look, 1);
 
-  gasFloat = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float')
-  gasTexture = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, gasTexture)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-  gasTarget = gl.createFramebuffer()
-  gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gasTexture, 0)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gasFloat = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+  gasTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, gasTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gasTarget = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gasTexture, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  gl.blendFunc(gl.ONE, gl.ONE)
-  return true
+  gl.blendFunc(gl.ONE, gl.ONE);
+  return true;
 }
 
 function fade(start: number, end: number) {
-  const t = Math.max(0, Math.min(1, (elapsed - start) / (end - start)))
-  return t * t * (3 - 2 * t)
+  const t = Math.max(0, Math.min(1, (elapsed - start) / (end - start)));
+  return t * t * (3 - 2 * t);
 }
 
 function draw() {
-  const el = canvas.value
-  if (!gl || !el) return
-  const motionTime = Math.max(0, elapsed - MOTION_START)
-  const warp = warping.value ? Math.min(1, (performance.now() - warpStartedAt) / WARP_DURATION) : 0
+  const el = canvas.value;
+  if (!gl || !el) return;
+  const motionTime = Math.max(0, elapsed - MOTION_START);
+  const warp = warping.value ? Math.min(1, (performance.now() - warpStartedAt) / WARP_DURATION) : 0;
   const travel = warping.value
     ? warpMotionTime + (WARP_DURATION / 1000) * (warp + WARP_SPEED * warp ** 3 / 3)
-    : motionTime
-  const starOpacity = fade(STAR_FADE_START, STAR_FADE_END)
-  if (!showContent.value) navBar?.style.setProperty('--hero-star-opacity', String(starOpacity))
-  showContent.value = elapsed >= MOTION_START
-  gl.disable(gl.BLEND)
-  gl.bindVertexArray(screenArray)
+    : motionTime;
+  const starOpacity = fade(STAR_FADE_START, STAR_FADE_END);
+  if (!showContent.value) navBar?.style.setProperty('--hero-star-opacity', String(starOpacity));
+  showContent.value = elapsed >= MOTION_START;
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(screenArray);
 
-  gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget)
-  gl.viewport(0, 0, gasSize[0], gasSize[1])
-  gl.useProgram(gas)
-  gl.uniform1f(gasUniforms.time, motionTime)
-  gl.uniform1f(gasUniforms.opacity, fade(GAS_FADE_START, MOTION_START))
-  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget);
+  gl.viewport(0, 0, gasSize[0], gasSize[1]);
+  gl.useProgram(gas);
+  gl.uniform1f(gasUniforms.time, motionTime);
+  gl.uniform1f(gasUniforms.opacity, fade(GAS_FADE_START, MOTION_START));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  gl.viewport(0, 0, el.width, el.height)
-  gl.useProgram(blit)
-  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, el.width, el.height);
+  gl.useProgram(blit);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-  gl.enable(gl.BLEND)
-  gl.useProgram(stars)
-  gl.bindVertexArray(starArray)
-  gl.uniform1f(starUniforms.time, motionTime)
-  gl.uniform1f(starUniforms.travel, travel)
-  gl.uniform1f(starUniforms.streak, 0.4 * warp * warp)
-  gl.uniform1f(starUniforms.opacity, starOpacity)
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, starCount)
+  gl.enable(gl.BLEND);
+  gl.useProgram(stars);
+  gl.bindVertexArray(starArray);
+  gl.uniform1f(starUniforms.time, motionTime);
+  gl.uniform1f(starUniforms.travel, travel);
+  gl.uniform1f(starUniforms.streak, 0.4 * warp * warp);
+  gl.uniform1f(starUniforms.opacity, starOpacity);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, starCount);
 }
 
 function resize() {
-  const el = canvas.value
-  if (!gl || !el) return
-  const width = el.clientWidth
-  const height = el.clientHeight
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
-  el.width = Math.round(width * pixelRatio)
-  el.height = Math.round(height * pixelRatio)
+  const el = canvas.value;
+  if (!gl || !el) return;
+  const width = el.clientWidth;
+  const height = el.clientHeight;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+  el.width = Math.round(width * pixelRatio);
+  el.height = Math.round(height * pixelRatio);
 
-  gasSize = [Math.max(1, Math.round(width * GAS_SCALE)), Math.max(1, Math.round(height * GAS_SCALE))]
-  gl.bindTexture(gl.TEXTURE_2D, gasTexture)
+  gasSize = [Math.max(1, Math.round(width * GAS_SCALE)), Math.max(1, Math.round(height * GAS_SCALE))];
+  gl.bindTexture(gl.TEXTURE_2D, gasTexture);
   if (gasFloat) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, gasSize[0], gasSize[1], 0, gl.RGBA, gl.HALF_FLOAT, null)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget)
-    gasFloat = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, gasSize[0], gasSize[1], 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gasTarget);
+    gasFloat = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   if (!gasFloat) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gasSize[0], gasSize[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gasSize[0], gasSize[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   }
 
-  let centerX = width / 2
-  let centerY = 0.38 * height
-  let radiusX = Math.min(0.46 * width, 300)
-  let radiusY = 0.2 * height
-  const text = document.querySelector('.VPHomeHero .text')
-  const actions = document.querySelector('.VPHomeHero .actions')
+  let centerX = width / 2;
+  let centerY = 0.38 * height;
+  let radiusX = Math.min(0.46 * width, 300);
+  let radiusY = 0.2 * height;
+  const text = document.querySelector('.VPHomeHero .text');
+  const actions = document.querySelector('.VPHomeHero .actions');
   if (text && actions) {
-    const bounds = el.getBoundingClientRect()
-    const range = document.createRange()
-    range.selectNodeContents(text)
-    const ink = range.getBoundingClientRect()
-    const bottom = actions.getBoundingClientRect().bottom
-    centerX = (ink.left + ink.right) / 2 - bounds.left
-    centerY = (ink.top + bottom) / 2 - bounds.top
-    radiusX = ink.width / 2 + 48
-    radiusY = (bottom - ink.top) / 2 + 32
+    const bounds = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const ink = range.getBoundingClientRect();
+    const bottom = actions.getBoundingClientRect().bottom;
+    centerX = (ink.left + ink.right) / 2 - bounds.left;
+    centerY = (ink.top + bottom) / 2 - bounds.top;
+    radiusX = ink.width / 2 + 48;
+    radiusY = (bottom - ink.top) / 2 + 32;
   }
 
-  const reach = Math.hypot(Math.max(centerX, width - centerX), Math.max(centerY, height - centerY))
-  starCount = Math.min(STAR_CAPACITY, Math.round((4 * reach * reach) / STAR_AREA))
+  const reach = Math.hypot(Math.max(centerX, width - centerX), Math.max(centerY, height - centerY));
+  starCount = Math.min(STAR_CAPACITY, Math.round((4 * reach * reach) / STAR_AREA));
 
-  gl.useProgram(gas)
-  gl.uniform2f(gasUniforms.resolution, gasSize[0], gasSize[1])
+  gl.useProgram(gas);
+  gl.uniform2f(gasUniforms.resolution, gasSize[0], gasSize[1]);
   gl.uniform4f(
     gasUniforms.shield,
     (centerX - width / 2) / height,
     (height / 2 - centerY) / height,
     radiusX / height,
     radiusY / height,
-  )
-  gl.useProgram(blit)
-  gl.uniform1i(blitUniforms.gas, 0)
-  gl.uniform2f(blitUniforms.resolution, el.width, el.height)
-  gl.useProgram(stars)
-  gl.uniform2f(starUniforms.resolution, el.width, el.height)
-  gl.uniform2f(starUniforms.focus, centerX * pixelRatio, (height - centerY) * pixelRatio)
-  gl.uniform1f(starUniforms.reach, reach * pixelRatio)
-  gl.uniform1f(starUniforms.pixelRatio, pixelRatio)
+  );
+  gl.useProgram(blit);
+  gl.uniform1i(blitUniforms.gas, 0);
+  gl.uniform2f(blitUniforms.resolution, el.width, el.height);
+  gl.useProgram(stars);
+  gl.uniform2f(starUniforms.resolution, el.width, el.height);
+  gl.uniform2f(starUniforms.focus, centerX * pixelRatio, (height - centerY) * pixelRatio);
+  gl.uniform1f(starUniforms.reach, reach * pixelRatio);
+  gl.uniform1f(starUniforms.pixelRatio, pixelRatio);
   gl.uniform4f(
     starUniforms.shield,
     centerX * pixelRatio,
     (height - centerY) * pixelRatio,
     radiusX * pixelRatio,
     radiusY * pixelRatio,
-  )
-  draw()
+  );
+  draw();
 }
 
 function animating() {
-  return onScreen && !reducedMotion?.matches
+  return onScreen && !reducedMotion?.matches;
 }
 
 function frame(now: number) {
-  const delta = Math.max(0, (now - lastFrameTime) / 1000)
-  elapsed += elapsed < MOTION_START ? delta : Math.min(delta, 0.1)
-  lastFrameTime = now
-  draw()
-  frameRequest = animating() ? requestAnimationFrame(frame) : 0
+  const delta = Math.max(0, (now - lastFrameTime) / 1000);
+  elapsed += elapsed < MOTION_START ? delta : Math.min(delta, 0.1);
+  lastFrameTime = now;
+  draw();
+  frameRequest = animating() ? requestAnimationFrame(frame) : 0;
 }
 
 function startIfIdle() {
-  if (frameRequest || !animating()) return
-  lastFrameTime = performance.now()
-  frameRequest = requestAnimationFrame(frame)
+  if (frameRequest || !animating()) return;
+  lastFrameTime = performance.now();
+  frameRequest = requestAnimationFrame(frame);
 }
 
 function syncMotionPreference() {
   if (reducedMotion?.matches) {
-    cancelAnimationFrame(frameRequest)
-    frameRequest = 0
-    elapsed = Math.max(elapsed, MOTION_START)
-    draw()
+    cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+    elapsed = Math.max(elapsed, MOTION_START);
+    draw();
   } else {
-    startIfIdle()
+    startIfIdle();
   }
 }
 
 function enterWarp(event: MouseEvent) {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  if (!gettingStarted || gettingStarted.hasAttribute('target') || gettingStarted.hasAttribute('download')) return
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (!gettingStarted || gettingStarted.hasAttribute('target') || gettingStarted.hasAttribute('download')) return;
 
-  event.preventDefault()
-  if (warping.value) return
-  const href = gettingStarted.href
+  event.preventDefault();
+  if (warping.value) return;
+  const href = gettingStarted.href;
   if (reducedMotion?.matches || !gl || gl.isContextLost()) {
-    void router.go(href)
-    return
+    void router.go(href);
+    return;
   }
 
-  elapsed = Math.max(elapsed, MOTION_START)
-  warpStartedAt = performance.now()
-  warpMotionTime = Math.max(0, elapsed - MOTION_START)
-  warping.value = true
-  warpTimeout = window.setTimeout(() => {
-    warpTimeout = 0
-    void router.go(href)
-  }, WARP_DURATION)
-  startIfIdle()
+  elapsed = Math.max(elapsed, MOTION_START);
+  warpStartedAt = performance.now();
+  warpMotionTime = Math.max(0, elapsed - MOTION_START);
+  warping.value = true;
+  warpTimeout = window.setTimeout(async () => {
+    warpTimeout = 0;
+    await router.go(href);
+    await nextTick();
+    if (router.route.path !== new URL(href).pathname || reducedMotion?.matches) return;
+
+    document.querySelectorAll('.VPContent, .VPSidebar, .VPLocalNav').forEach((el) => {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 800,
+        easing: 'ease-out',
+      });
+    });
+  }, WARP_DURATION);
+  startIfIdle();
 }
 
 onMounted(() => {
-  const el = canvas.value
+  const el = canvas.value;
   if (!el || !init(el)) {
-    showContent.value = true
-    return
+    showContent.value = true;
+    return;
   }
 
-  navBar = document.querySelector<HTMLElement>('.VPNavBar')
-  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  reducedMotion.addEventListener('change', syncMotionPreference)
-  gettingStarted = document.querySelector<HTMLAnchorElement>('.VPHomeHero .actions a.brand')
-  gettingStarted?.classList.add('vp-raw')
-  gettingStarted?.addEventListener('click', enterWarp)
+  navBar = document.querySelector<HTMLElement>('.VPNavBar');
+  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotion.addEventListener('change', syncMotionPreference);
+  gettingStarted = document.querySelector<HTMLAnchorElement>('.VPHomeHero .actions a.brand');
+  gettingStarted?.classList.add('vp-raw');
+  gettingStarted?.addEventListener('click', enterWarp);
 
   visibilityObserver = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting
-    startIfIdle()
-  })
-  visibilityObserver.observe(el)
+    onScreen = entry.isIntersecting;
+    startIfIdle();
+  });
+  visibilityObserver.observe(el);
 
-  resizeObserver = new ResizeObserver(resize)
-  resizeObserver.observe(el)
-  const hero = document.querySelector('.VPHomeHero')
-  if (hero) resizeObserver.observe(hero)
+  resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(el);
+  const hero = document.querySelector('.VPHomeHero');
+  if (hero) resizeObserver.observe(hero);
 
-  if (reducedMotion.matches) elapsed = MOTION_START
-  resize()
-  el.classList.add('ready')
-  startIfIdle()
-})
+  if (reducedMotion.matches) elapsed = MOTION_START;
+  resize();
+  el.classList.add('ready');
+  startIfIdle();
+});
 
 onBeforeUnmount(() => {
-  clearTimeout(warpTimeout)
-  gettingStarted?.removeEventListener('click', enterWarp)
-  gettingStarted?.classList.remove('vp-raw')
-  navBar?.style.removeProperty('--hero-star-opacity')
-  cancelAnimationFrame(frameRequest)
-  frameRequest = 0
-  visibilityObserver?.disconnect()
-  resizeObserver?.disconnect()
-  reducedMotion?.removeEventListener('change', syncMotionPreference)
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  gl = null
-})
+  clearTimeout(warpTimeout);
+  gettingStarted?.removeEventListener('click', enterWarp);
+  gettingStarted?.classList.remove('vp-raw');
+  navBar?.style.removeProperty('--hero-star-opacity');
+  cancelAnimationFrame(frameRequest);
+  frameRequest = 0;
+  visibilityObserver?.disconnect();
+  resizeObserver?.disconnect();
+  reducedMotion?.removeEventListener('change', syncMotionPreference);
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  gl = null;
+});
 </script>
 
 <template>

@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitepress'
-import referenceSidebar from './auto-reference-sidebar'
-import mathjax3 from 'markdown-it-mathjax3'
+import { defineConfig } from 'vitepress';
+import referenceSidebar from './auto-reference-sidebar';
+import mathjax3 from 'markdown-it-mathjax3';
 
 const year = new Date().getFullYear();
 
@@ -12,7 +12,7 @@ export default defineConfig({
   appearance: 'force-dark',
   markdown: {
     config: (md) => {
-        md.use(mathjax3)
+        md.use(mathjax3);
     }
   },
   head: [
@@ -59,4 +59,4 @@ export default defineConfig({
       { icon: 'github', link: 'https://github.com/shlomnissan/vglx' }
     ]
   }
-})
+});
