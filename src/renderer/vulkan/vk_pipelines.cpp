@@ -10,19 +10,41 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 
 namespace vglx {
 
-auto VKPipelines::GetPipeline(const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline> {
-    auto it = std::ranges::find(cache, properties, &std::pair<VulkanPipelineProperties, VkPipeline>::first);
+auto VKPipelines::GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeline> {
+    auto it = std::ranges::find(cache, key, &std::pair<VKPipelineKey, VkPipeline>::first);
     if (it != cache.end()) {
         return it->second;
     }
 
-    auto pipeline = vk_create_pipeline(device, properties);
+    constexpr auto entries = std::array {
+        VkSpecializationMapEntry {
+            .constantID = 0,
+            .offset = offsetof(VKShaderConstants, use_alpha_test),
+            .size = sizeof(VkBool32)
+        },
+        VkSpecializationMapEntry {
+            .constantID = 1,
+            .offset = offsetof(VKShaderConstants, premultiply_alpha),
+            .size = sizeof(VkBool32)
+        }
+    };
+
+    const auto specialization = VkSpecializationInfo {
+        .mapEntryCount = static_cast<uint32_t>(entries.size()),
+        .pMapEntries = entries.data(),
+        .dataSize = sizeof(key.constants),
+        .pData = &key.constants
+    };
+
+    auto pipeline = vk_create_pipeline(device, key.properties, &specialization);
 
     if (pipeline.has_value()) {
-        cache.emplace_back(properties, pipeline.value());
+        cache.emplace_back(key, pipeline.value());
     }
 
     return pipeline;

@@ -13,7 +13,7 @@
 
 namespace vglx {
 
-auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline> {
+auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties, const VkSpecializationInfo* fragment_constants) -> VulkanResult<VkPipeline> {
     const auto& program = *properties.program;
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
@@ -26,7 +26,8 @@ auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperti
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
             .module = program.shaders.fragment->handle,
-            .pName = "main"
+            .pName = "main",
+            .pSpecializationInfo = fragment_constants
         }
     };
 

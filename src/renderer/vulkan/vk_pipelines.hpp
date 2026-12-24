@@ -14,10 +14,24 @@
 
 namespace vglx {
 
+struct VKShaderConstants {
+    VkBool32 use_alpha_test {VK_FALSE};
+    VkBool32 premultiply_alpha {VK_FALSE};
+
+    auto operator==(const VKShaderConstants&) const -> bool = default;
+};
+
+struct VKPipelineKey {
+    VulkanPipelineProperties properties;
+    VKShaderConstants constants;
+
+    auto operator==(const VKPipelineKey&) const -> bool = default;
+};
+
 struct VKPipelines {
     const VulkanDevice& device;
 
-    std::vector<std::pair<VulkanPipelineProperties, VkPipeline>> cache {};
+    std::vector<std::pair<VKPipelineKey, VkPipeline>> cache {};
 
     explicit VKPipelines(const VulkanDevice& device) : device(device) {};
 
@@ -27,7 +41,7 @@ struct VKPipelines {
     auto operator=(const VKPipelines&) -> VKPipelines& = delete;
     auto operator=(VKPipelines&&) -> VKPipelines& = delete;
 
-    auto GetPipeline(const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline>;
+    auto GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeline>;
 
     auto Destroy() -> void;
 

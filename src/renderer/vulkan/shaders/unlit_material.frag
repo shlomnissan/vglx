@@ -26,6 +26,9 @@ layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     layout(set = 2, binding = 1) uniform sampler2D u_AlphaMap;
 #endif
 
+layout(constant_id = 0) const bool USE_ALPHA_TEST = false;
+layout(constant_id = 1) const bool PREMULTIPLY_ALPHA = false;
+
 void main() {
     vec4 color = vec4(u_Color, u_Opacity);
 
@@ -41,9 +44,8 @@ void main() {
         color.a *= texture(u_AlphaMap, v_TexCoord).r;
     #endif
 
-    #ifdef USE_ALPHA_TEST
-        if (color.a < u_AlphaTest) discard;
-    #endif
+    if (USE_ALPHA_TEST && color.a < u_AlphaTest) discard;
+    if (PREMULTIPLY_ALPHA) color.rgb *= color.a;
 
     o_FragColor = vec4(color.rgb, u_Transparent ? color.a : 1.0);
 }

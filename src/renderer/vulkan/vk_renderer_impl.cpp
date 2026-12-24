@@ -85,15 +85,15 @@ auto get_blend_state(Material::Blending blending) -> VulkanBlendState {
             true,
             VK_BLEND_FACTOR_ZERO,
             VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
-            VK_BLEND_FACTOR_ZERO,
+            VK_BLEND_FACTOR_ONE,
             VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
         };
         case Multiply: return {
             true,
-            VK_BLEND_FACTOR_ZERO,
-            VK_BLEND_FACTOR_SRC_COLOR,
-            VK_BLEND_FACTOR_ZERO,
-            VK_BLEND_FACTOR_SRC_ALPHA
+            VK_BLEND_FACTOR_DST_COLOR,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            VK_BLEND_FACTOR_ONE,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
         };
     }
     VGLX_UNREACHABLE();
@@ -342,8 +342,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         .material = material->GetType(),
         .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr,
         .use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr,
-        .use_alpha_map = use_alpha_map,
-        .use_alpha_test = alpha_test
+        .use_alpha_map = use_alpha_map
     };
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);
@@ -409,16 +408,25 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
+    const auto blending = material->transparent ? material->blending : Material::Blending::None;
+    const auto premultiply_alpha = blending == Material::Blending::Multiply || blending == Material::Blending::Subtractive;
+
     auto pipeline = pipelines_.GetPipeline({
-        .program = program.value(),
-        .color_format = swapchain_.format,
-        .depth_format = frame.depth_attachment.format,
-        .cull_mode = get_cull_mode(material->side),
-        .depth_test = material->depth_test,
-        .depth_write = material->depth_test && !material->transparent,
-        .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS,
-        .blend = get_blend_state(material->transparent ? material->blending : Material::Blending::None),
-        .sample_count = sample_count_
+        .properties = {
+            .program = program.value(),
+            .color_format = swapchain_.format,
+            .depth_format = frame.depth_attachment.format,
+            .cull_mode = get_cull_mode(material->side),
+            .depth_test = material->depth_test,
+            .depth_write = material->depth_test && !material->transparent,
+            .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS,
+            .blend = get_blend_state(blending),
+            .sample_count = sample_count_
+        },
+        .constants = {
+            .use_alpha_test = alpha_test,
+            .premultiply_alpha = premultiply_alpha
+        }
     });
 
     if (!pipeline.has_value()) {

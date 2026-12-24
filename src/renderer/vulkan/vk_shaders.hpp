@@ -31,7 +31,6 @@ struct VKShaderProperties {
     bool use_vertex_color {false};
     bool use_base_color_map {false};
     bool use_alpha_map {false};
-    bool use_alpha_test {false};
 
     auto operator==(const VKShaderProperties&) const -> bool = default;
 };
