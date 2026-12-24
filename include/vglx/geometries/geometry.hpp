@@ -35,7 +35,7 @@ namespace vglx {
  *
  * All attributes must share the same element count, which defines the
  * geometry's vertex count. A geometry can be rendered using different
- * primitive types (triangles, lines, line loops) and provide access to
+ * primitive types (triangles, lines, line strips) and provide access to
  * derived bounding volumes such as axis-aligned bounding boxes and bounding
  * spheres, useful for frustum culling or collision queries.
  *
@@ -72,7 +72,7 @@ public:
     enum class PrimitiveType {
         Triangles, ///< Render as triangle list.
         Lines, ///< Render as line list.
-        LineLoop ///< Render as a closed line loop.
+        LineStrip ///< Connect consecutive vertices.
     };
 
     /// @brief Primitive topology used by this geometry (triangles by default).

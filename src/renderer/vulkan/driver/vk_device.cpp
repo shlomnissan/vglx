@@ -142,6 +142,7 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
     for (auto& device : physical_devices) {
         auto features = VkPhysicalDeviceFeatures {};
         vkGetPhysicalDeviceFeatures(device.handle, &features);
+        device.features.fill_mode_non_solid = features.fillModeNonSolid;
         device.features.sampler_anisotropy = features.samplerAnisotropy;
 
         auto type_rating = 1;
@@ -227,6 +228,7 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &features_13,
         .features = {
+            .fillModeNonSolid = physical_device.features.fill_mode_non_solid,
             .samplerAnisotropy = physical_device.features.sampler_anisotropy
         }
     };

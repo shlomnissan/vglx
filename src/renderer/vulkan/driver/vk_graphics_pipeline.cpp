@@ -44,7 +44,7 @@ auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperti
 
     auto input_assembly = VkPipelineInputAssemblyStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        .topology = properties.topology,
         .primitiveRestartEnable = VK_FALSE
     };
 
@@ -58,7 +58,7 @@ auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperti
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .depthClampEnable = VK_FALSE,
         .rasterizerDiscardEnable = VK_FALSE,
-        .polygonMode = VK_POLYGON_MODE_FILL,
+        .polygonMode = properties.polygon_mode,
         .cullMode = properties.cull_mode,
         .lineWidth = 1.0f
     };

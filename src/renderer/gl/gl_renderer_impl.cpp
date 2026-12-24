@@ -185,8 +185,8 @@ auto Renderer::Impl::RenderObject(Renderable* renderable, Scene* scene, Camera* 
     if (geometry->primitive == Geometry::PrimitiveType::Lines) {
         primitive = GL_LINES;
     }
-    if (geometry->primitive == Geometry::PrimitiveType::LineLoop) {
-        primitive = GL_LINE_LOOP;
+    if (geometry->primitive == Geometry::PrimitiveType::LineStrip) {
+        primitive = GL_LINE_STRIP;
     }
 
     const auto index_size = geometry->GetIndexData().size();

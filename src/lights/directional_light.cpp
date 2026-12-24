@@ -39,8 +39,8 @@ auto line_geometry() {
 
 auto plane_geometry() {
     auto geometry = vglx::Geometry::Create();
-    geometry->AddAttribute(create_positions({-1,  1, 0, 1,  1, 0, 1, -1, 0, -1, -1, 0}));
-    geometry->primitive = vglx::Geometry::PrimitiveType::LineLoop;
+    geometry->AddAttribute(create_positions({-1, 1, 0, 1, 1, 0, 1, -1, 0, -1, -1, 0, -1, 1, 0}));
+    geometry->primitive = vglx::Geometry::PrimitiveType::LineStrip;
     return geometry;
 }
 

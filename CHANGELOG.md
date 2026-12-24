@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Moved texture transforms to materials so all maps on a material share the same UV transform (breaking)
 - 2D transforms now apply scale before rotation (breaking)
+- Replaced line loop primitive with line strip (breaking)
 
 ### Fixed
 

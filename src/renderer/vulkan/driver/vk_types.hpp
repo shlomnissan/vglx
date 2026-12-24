@@ -45,6 +45,7 @@ struct VulkanBuffer {
 
 struct VulkanDevice {
     struct Features {
+        bool fill_mode_non_solid {false};
         bool sampler_anisotropy {false};
     };
 
@@ -198,6 +199,8 @@ struct VulkanPipelineProperties {
     const VKProgram* program;
     VkFormat color_format {VK_FORMAT_UNDEFINED};
     VkFormat depth_format {VK_FORMAT_UNDEFINED};
+    VkPrimitiveTopology topology {VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+    VkPolygonMode polygon_mode {VK_POLYGON_MODE_FILL};
     VkCullModeFlags cull_mode {VK_CULL_MODE_BACK_BIT};
     bool depth_test {false};
     bool depth_write {false};

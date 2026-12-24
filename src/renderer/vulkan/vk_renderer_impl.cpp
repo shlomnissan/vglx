@@ -7,6 +7,7 @@
 
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
+#include "vglx/geometries/geometry.hpp"
 #include "vglx/materials/unlit_material.hpp"
 #include "vglx/scene/fog.hpp"
 #include "vglx/scene/instanced_mesh.hpp"
@@ -122,6 +123,16 @@ auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
         case GreaterEqual: return VK_COMPARE_OP_GREATER_OR_EQUAL;
         case Always: return VK_COMPARE_OP_ALWAYS;
         case Never: return VK_COMPARE_OP_NEVER;
+    }
+    VGLX_UNREACHABLE();
+}
+
+auto get_primitive_topology(Geometry::PrimitiveType primitive) -> VkPrimitiveTopology {
+    using enum Geometry::PrimitiveType;
+    switch (primitive) {
+        case Triangles: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        case Lines: return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+        case LineStrip: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
     }
     VGLX_UNREACHABLE();
 }
@@ -455,11 +466,19 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     const auto blending = material->transparent ? material->blending : Material::Blending::None;
     const auto premultiply_alpha = blending == Material::Blending::Multiply || blending == Material::Blending::Subtractive;
 
+    auto wireframe = material->wireframe && geometry->primitive == Geometry::PrimitiveType::Triangles;
+    if (wireframe && !device_.features.fill_mode_non_solid) {
+        Logger::LogOnce(LogLevel::Warning, "Vulkan device does not support wireframe rendering");
+        wireframe = false;
+    }
+
     auto pipeline = pipelines_.GetPipeline({
         .properties = {
             .program = program.value(),
             .color_format = swapchain_.format,
             .depth_format = frame.depth_attachment.format,
+            .topology = get_primitive_topology(geometry->primitive),
+            .polygon_mode = wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL,
             .cull_mode = get_cull_mode(material->side),
             .depth_test = material->depth_test,
             .depth_write = material->depth_test && !material->transparent,
