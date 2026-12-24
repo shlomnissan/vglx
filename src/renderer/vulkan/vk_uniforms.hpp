@@ -13,6 +13,7 @@
 #include "vglx/math/vector3.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <type_traits>
 
@@ -38,6 +39,8 @@ struct DrawUniforms {
 struct UnlitMaterialUniforms {
     alignas(16) Color color {};
     float opacity {1.0f};
+    float alpha_test {0.0f};
+    uint32_t transparent {0};
     UniformMatrix3 uv_transform {Matrix3::Identity()};
 };
 

@@ -45,8 +45,6 @@ struct VulkanBuffer {
 
 struct VulkanDevice {
     struct Features {
-        bool synchronization2 {false};
-        bool dynamic_rendering {false};
         bool sampler_anisotropy {false};
     };
 

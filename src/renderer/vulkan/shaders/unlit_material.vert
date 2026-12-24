@@ -24,6 +24,8 @@ layout(std140, set = 1, binding = 0) uniform ub_Draw {
 layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     vec3 u_Color;
     float u_Opacity;
+    float u_AlphaTest;
+    bool u_Transparent;
     mat3 u_TextureTransform;
 };
 

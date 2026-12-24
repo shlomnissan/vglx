@@ -43,7 +43,9 @@ auto get_material_uniforms(Material& material) -> std::optional<MaterialUniforms
         auto& m = static_cast<UnlitMaterial&>(material);
         return UnlitMaterialUniforms {
             .color = m.color,
-            .opacity = m.transparent ? m.opacity : 1.0f,
+            .opacity = m.opacity,
+            .alpha_test = m.alpha_test,
+            .transparent = m.transparent,
             .uv_transform = UniformMatrix3 {m.uv_transform.Get()}
         };
     }
@@ -332,11 +334,16 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     const auto geometry = renderable.GetGeometry();
+    const auto alpha_test = material->alpha_test > 0.0f;
+    const auto use_alpha_map = (material->transparent || alpha_test) &&
+        get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
 
     const auto shader_properties = VKShaderProperties {
         .material = material->GetType(),
         .use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr,
-        .use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr
+        .use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr,
+        .use_alpha_map = use_alpha_map,
+        .use_alpha_test = alpha_test
     };
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, shader_properties);

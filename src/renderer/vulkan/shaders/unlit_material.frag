@@ -13,6 +13,8 @@ layout(location = 0) out vec4 o_FragColor;
 layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     vec3 u_Color;
     float u_Opacity;
+    float u_AlphaTest;
+    bool u_Transparent;
     mat3 u_TextureTransform;
 };
 
@@ -20,16 +22,28 @@ layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
     layout(set = 2, binding = 0) uniform sampler2D u_BaseColorMap;
 #endif
 
+#ifdef USE_ALPHA_MAP
+    layout(set = 2, binding = 1) uniform sampler2D u_AlphaMap;
+#endif
+
 void main() {
-    vec3 color = u_Color;
+    vec4 color = vec4(u_Color, u_Opacity);
 
     #ifdef USE_VERTEX_ATTR_COLOR
-        color *= v_Color;
+        color.rgb *= v_Color;
     #endif
 
     #ifdef USE_BASE_COLOR_MAP
-        color *= texture(u_BaseColorMap, v_TexCoord).rgb;
+        color *= texture(u_BaseColorMap, v_TexCoord);
     #endif
 
-    o_FragColor = vec4(color, u_Opacity);
+    #ifdef USE_ALPHA_MAP
+        color.a *= texture(u_AlphaMap, v_TexCoord).r;
+    #endif
+
+    #ifdef USE_ALPHA_TEST
+        if (color.a < u_AlphaTest) discard;
+    #endif
+
+    o_FragColor = vec4(color.rgb, u_Transparent ? color.a : 1.0);
 }

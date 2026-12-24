@@ -140,20 +140,9 @@ auto select_physical_device(std::vector<VulkanPhysicalDevice>& physical_devices)
     auto curr_match = std::optional<VulkanPhysicalDevice> {std::nullopt};
 
     for (auto& device : physical_devices) {
-        auto features_13 = VkPhysicalDeviceVulkan13Features {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-        auto features = VkPhysicalDeviceFeatures2 {
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-            .pNext = &features_13
-        };
-
-        vkGetPhysicalDeviceFeatures2(device.handle, &features);
-
-        if (!features_13.synchronization2) continue;
-        if (!features_13.dynamicRendering) continue;
-
-        device.features.synchronization2 = true;
-        device.features.dynamic_rendering = true;
-        device.features.sampler_anisotropy = features.features.samplerAnisotropy;
+        auto features = VkPhysicalDeviceFeatures {};
+        vkGetPhysicalDeviceFeatures(device.handle, &features);
+        device.features.sampler_anisotropy = features.samplerAnisotropy;
 
         auto type_rating = 1;
         switch (device.type) {
@@ -229,8 +218,9 @@ auto vk_create_device(const VulkanInstance& instance, const VulkanSurface& surfa
 
     auto features_13 = VkPhysicalDeviceVulkan13Features {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
-        .synchronization2 = physical_device.features.synchronization2,
-        .dynamicRendering = physical_device.features.dynamic_rendering
+        .shaderDemoteToHelperInvocation = VK_TRUE,
+        .synchronization2 = VK_TRUE,
+        .dynamicRendering = VK_TRUE
     };
 
     auto features = VkPhysicalDeviceFeatures2 {

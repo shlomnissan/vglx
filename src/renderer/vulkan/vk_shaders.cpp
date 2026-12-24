@@ -69,13 +69,12 @@ auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properti
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
 
     auto preamble = std::string {};
-    if (properties.use_vertex_color) {
-        preamble += "#define USE_VERTEX_ATTR_COLOR\n";
-    }
-    if (properties.use_base_color_map) {
-        preamble += "#define USE_VERTEX_ATTR_UV\n";
-        preamble += "#define USE_BASE_COLOR_MAP\n";
-    }
+    if (properties.use_vertex_color) preamble += "#define USE_VERTEX_ATTR_COLOR\n";
+    if (properties.use_base_color_map || properties.use_alpha_map) preamble += "#define USE_VERTEX_ATTR_UV\n";
+    if (properties.use_base_color_map) preamble += "#define USE_BASE_COLOR_MAP\n";
+    if (properties.use_alpha_map) preamble += "#define USE_ALPHA_MAP\n";
+    if (properties.use_alpha_test) preamble += "#define USE_ALPHA_TEST\n";
+
     shader.setPreamble(preamble.c_str());
 
     auto messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
