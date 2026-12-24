@@ -9,6 +9,7 @@
 
 #include "vglx/materials/unlit_material.hpp"
 #include "vglx/scene/fog.hpp"
+#include "vglx/scene/instanced_mesh.hpp"
 #include "vglx/textures/texture_2d.hpp"
 
 #include "core/window_impl.hpp"
@@ -354,6 +355,14 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     const auto geometry = renderable.GetGeometry();
 
+    auto instanced_mesh = static_cast<const InstancedMesh*>(nullptr);
+    if (renderable.GetNodeType() == Node::Type::InstancedMesh) {
+        instanced_mesh = static_cast<const InstancedMesh*>(&renderable);
+    }
+
+    auto instance_count = instanced_mesh != nullptr ? static_cast<uint32_t>(instanced_mesh->GetDrawCount()) : 1u;
+    if (instance_count == 0) return false;
+
     const auto use_alpha_test = material->alpha_test > 0.0f;
     const auto use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr;
     const auto use_alpha_map = (material->transparent || use_alpha_test) && get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
@@ -363,14 +372,15 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, VKShaderProperties {
         .material = material->GetType(),
         .use_vertex_color = use_vertex_color,
-        .use_vertex_uv = use_vertex_uv
+        .use_vertex_uv = use_vertex_uv,
+        .use_instancing = instanced_mesh != nullptr
     });
 
     if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
 
     auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, VKShaderProperties {
         .material = material->GetType(),
-        .use_vertex_color = use_vertex_color,
+        .use_vertex_color = use_vertex_color || instanced_mesh != nullptr,
         .use_vertex_uv = use_vertex_uv,
         .use_base_color_map = use_base_color_map,
         .use_alpha_map = use_alpha_map
@@ -381,11 +391,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
     if (!program.has_value()) return std::unexpected(program.error());
 
-    const auto& attrs = vertex_shader->get().vertex_attributes;
+    const auto& vertex = vertex_shader->get();
+    const auto& attrs = vertex.vertex_attributes;
 
     auto buffers = std::vector<VkBuffer>(attrs.size());
     for (auto i = std::size_t {0}; i < attrs.size(); ++i) {
-        auto attribute = geometry->GetAttribute(attrs[i].name);
+        const auto input_rate = vertex.vertex_bindings[i].inputRate;
+        const auto per_instance = input_rate == VK_VERTEX_INPUT_RATE_INSTANCE && instanced_mesh != nullptr;
+        auto attribute = per_instance
+            ? instanced_mesh->GetInstanceAttribute(attrs[i].name)
+            : geometry->GetAttribute(attrs[i].name);
+
         if (attribute == nullptr) {
             Logger::LogOnce(
                 LogLevel::Error,
@@ -393,6 +409,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
                 renderable.DisplayName(),
                 attrs[i].name
             );
+
             return false;
         }
 
@@ -515,9 +532,9 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     if (index_buffer != nullptr) {
         vkCmdBindIndexBuffer(cmd, index_buffer->handle, 0, VK_INDEX_TYPE_UINT32);
-        vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), 1, 0, 0, 0);
+        vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), instance_count, 0, 0, 0);
     } else {
-        vkCmdDraw(cmd, geometry->VertexCount(), 1, 0, 0);
+        vkCmdDraw(cmd, geometry->VertexCount(), instance_count, 0, 0);
     }
 
     return true;

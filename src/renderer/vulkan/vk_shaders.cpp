@@ -71,6 +71,7 @@ auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properti
     auto preamble = std::string {};
     if (properties.use_vertex_color) preamble += "#define USE_VERTEX_ATTR_COLOR\n";
     if (properties.use_vertex_uv) preamble += "#define USE_VERTEX_ATTR_UV\n";
+    if (properties.use_instancing) preamble += "#define USE_INSTANCING\n";
     if (properties.use_base_color_map) preamble += "#define USE_BASE_COLOR_MAP\n";
     if (properties.use_alpha_map) preamble += "#define USE_ALPHA_MAP\n";
 
@@ -176,11 +177,13 @@ auto reflect_vertex_input(const SpvReflectEntryPoint& entry, VKShader& shader) -
     for (const auto& attribute : shader.vertex_attributes) {
         const auto binding = static_cast<uint32_t>(shader.vertex_bindings.size());
         const auto [format, column_size, column_count] = get_vertex_input_format(attribute.format);
+        const auto per_instance = attribute.name == BufferAttribute::kInstanceTransform ||
+                                  attribute.name == BufferAttribute::kInstanceColor;
 
         shader.vertex_bindings.push_back({
             .binding = binding,
             .stride = column_size * column_count,
-            .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+            .inputRate = per_instance ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX
         });
 
         for (auto column = uint32_t {0}; column < column_count; ++column) {

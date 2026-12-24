@@ -11,6 +11,14 @@ layout(location = 0) out float v_ViewDepth;
 
 #ifdef USE_VERTEX_ATTR_COLOR
     layout(location = 2) in vec3 a_Color;
+#endif
+
+#ifdef USE_INSTANCING
+    layout(location = 3) in mat4 a_InstanceTransform;
+    layout(location = 7) in vec3 a_InstanceColor;
+#endif
+
+#if defined(USE_VERTEX_ATTR_COLOR) || defined(USE_INSTANCING)
     layout(location = 2) out vec3 v_Color;
 #endif
 
@@ -38,15 +46,25 @@ layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
 };
 
 void main() {
-    #ifdef USE_VERTEX_ATTR_COLOR
+    vec4 position = vec4(a_Position, 1.0);
+
+    #ifdef USE_INSTANCING
+        position = a_InstanceTransform * position;
+    #endif
+
+    #if defined(USE_VERTEX_ATTR_COLOR) && defined(USE_INSTANCING)
+        v_Color = a_Color * a_InstanceColor;
+    #elif defined(USE_VERTEX_ATTR_COLOR)
         v_Color = a_Color;
+    #elif defined(USE_INSTANCING)
+        v_Color = a_InstanceColor;
     #endif
 
     #ifdef USE_VERTEX_ATTR_UV
         v_TexCoord = (u_TextureTransform * vec3(a_TexCoord, 1.0)).xy;
     #endif
 
-    vec4 view_position = u_View * u_Model * vec4(a_Position, 1.0);
+    vec4 view_position = u_View * u_Model * position;
     v_ViewDepth = -view_position.z;
 
     gl_Position = u_Projection * view_position;
