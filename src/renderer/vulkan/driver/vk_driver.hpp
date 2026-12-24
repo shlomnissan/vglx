@@ -60,11 +60,11 @@ auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanRe
 
 auto vk_create_instance(std::span<const char* const> extensions) -> VulkanResult<VulkanInstance>;
 
-auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& properties) -> VulkanResult<VkPipeline>;
+auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline>;
 
 auto vk_create_pipeline_layout(const VulkanParamsCreatePipelineLayout& params) -> VulkanResult<VkPipelineLayout>;
 
-auto vk_create_sampler(const VulkanDevice& device, const VKSamplerProperties& properties) -> VulkanResult<VkSampler>;
+auto vk_create_sampler(const VulkanDevice& device, const VulkanSamplerProperties& properties) -> VulkanResult<VkSampler>;
 
 auto vk_create_semaphore(const VulkanDevice& device) -> VulkanResult<VkSemaphore>;
 

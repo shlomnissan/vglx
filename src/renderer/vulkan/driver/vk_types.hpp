@@ -24,30 +24,17 @@ namespace vglx {
 constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
 struct VKProgram;
+struct VulkanSurface;
+struct VulkanSwapchainImage;
 
-struct VKPipelineProperties {
-    const VKProgram* program;
-    VkFormat color_format {VK_FORMAT_UNDEFINED};
-    VkFormat depth_format {VK_FORMAT_UNDEFINED};
-    VkCullModeFlags cull_mode {VK_CULL_MODE_BACK_BIT};
-    bool depth_test {false};
-    bool depth_write {false};
-    VkCompareOp depth_compare_op {VK_COMPARE_OP_ALWAYS};
-    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+struct VulkanBlendState {
+    bool enabled {false};
+    VkBlendFactor src_color {VK_BLEND_FACTOR_ONE};
+    VkBlendFactor dst_color {VK_BLEND_FACTOR_ZERO};
+    VkBlendFactor src_alpha {VK_BLEND_FACTOR_ONE};
+    VkBlendFactor dst_alpha {VK_BLEND_FACTOR_ZERO};
 
-    auto operator==(const VKPipelineProperties&) const -> bool = default;
-};
-
-struct VKSamplerProperties {
-    VkFilter min_filter;
-    VkFilter mag_filter;
-    VkSamplerMipmapMode mipmap_mode;
-    VkSamplerAddressMode address_mode_u;
-    VkSamplerAddressMode address_mode_v;
-    float max_anisotropy;
-    float max_lod;
-
-    auto operator==(const VKSamplerProperties&) const -> bool = default;
+    auto operator==(const VulkanBlendState&) const -> bool = default;
 };
 
 struct VulkanBuffer {
@@ -56,25 +43,25 @@ struct VulkanBuffer {
     VmaAllocation allocation {VK_NULL_HANDLE};
 };
 
-struct VulkanDeviceFeatures {
-    bool synchronization2 {false};
-    bool dynamic_rendering {false};
-    bool sampler_anisotropy {false};
-};
-
-struct VulkanQueue {
-    VkQueue handle {VK_NULL_HANDLE};
-    uint32_t family_index {0};
-};
-
 struct VulkanDevice {
+    struct Features {
+        bool synchronization2 {false};
+        bool dynamic_rendering {false};
+        bool sampler_anisotropy {false};
+    };
+
+    struct Queue {
+        VkQueue handle {VK_NULL_HANDLE};
+        uint32_t family_index {0};
+    };
+
     VkPhysicalDevice adapter {VK_NULL_HANDLE};
     VkDevice handle {VK_NULL_HANDLE};
     VmaAllocator allocator {nullptr};
 
-    VulkanQueue graphics {};
-    VulkanQueue compute {};
-    VulkanQueue present {};
+    Queue graphics {};
+    Queue compute {};
+    Queue present {};
 
     VkCommandPool graphics_command_pool {VK_NULL_HANDLE};
     VkCommandPool compute_command_pool {VK_NULL_HANDLE};
@@ -83,8 +70,10 @@ struct VulkanDevice {
     VkPhysicalDeviceDriverProperties driver_properties {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES
     };
-    VulkanDeviceFeatures features {};
+    Features features {};
 };
+
+using VulkanDeviceFeatures = VulkanDevice::Features;
 
 struct VulkanError {
     std::optional<VkResult> result {std::nullopt};
@@ -184,10 +173,6 @@ struct VulkanParamsCreatePipelineLayout {
     std::span<const VkPushConstantRange> push_constants {};
 };
 
-struct VulkanSurface {
-    VkSurfaceKHR handle {VK_NULL_HANDLE};
-};
-
 struct VulkanParamsCreateSwapchain {
     const VulkanDevice& device;
     const VulkanSurface& surface;
@@ -211,10 +196,42 @@ struct VulkanParamsTransitionImageLayout {
     uint32_t layer_count {VK_REMAINING_ARRAY_LAYERS};
 };
 
+struct VulkanPipelineProperties {
+    const VKProgram* program;
+    VkFormat color_format {VK_FORMAT_UNDEFINED};
+    VkFormat depth_format {VK_FORMAT_UNDEFINED};
+    VkCullModeFlags cull_mode {VK_CULL_MODE_BACK_BIT};
+    bool depth_test {false};
+    bool depth_write {false};
+    VkCompareOp depth_compare_op {VK_COMPARE_OP_ALWAYS};
+    VulkanBlendState blend {};
+    VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
+
+    auto operator==(const VulkanPipelineProperties&) const -> bool = default;
+};
+
 enum class VulkanPresentationResult { Presented, Suboptimal, OutOfDate };
+
+using VulkanQueue = VulkanDevice::Queue;
 
 template<typename T>
 using VulkanResult = std::expected<T, VulkanError>;
+
+struct VulkanSamplerProperties {
+    VkFilter min_filter;
+    VkFilter mag_filter;
+    VkSamplerMipmapMode mipmap_mode;
+    VkSamplerAddressMode address_mode_u;
+    VkSamplerAddressMode address_mode_v;
+    float max_anisotropy;
+    float max_lod;
+
+    auto operator==(const VulkanSamplerProperties&) const -> bool = default;
+};
+
+struct VulkanSurface {
+    VkSurfaceKHR handle {VK_NULL_HANDLE};
+};
 
 struct VulkanSurfaceProperties {
     VkSurfaceCapabilitiesKHR capabilities {};
@@ -222,17 +239,17 @@ struct VulkanSurfaceProperties {
     std::vector<VkPresentModeKHR> present_modes {};
 };
 
-struct VulkanSwapchainImage {
-    VkImage handle {VK_NULL_HANDLE};
-    VkImageView view {VK_NULL_HANDLE};
-    VkSemaphore render_finished {VK_NULL_HANDLE};
-};
-
 struct VulkanSwapchain {
     VkSwapchainKHR handle {VK_NULL_HANDLE};
     std::vector<VulkanSwapchainImage> images {};
     VkFormat format {VK_FORMAT_UNDEFINED};
     VkExtent2D extent {};
+};
+
+struct VulkanSwapchainImage {
+    VkImage handle {VK_NULL_HANDLE};
+    VkImageView view {VK_NULL_HANDLE};
+    VkSemaphore render_finished {VK_NULL_HANDLE};
 };
 
 }

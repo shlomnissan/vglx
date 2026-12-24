@@ -63,7 +63,7 @@ auto VKSamplers::GetOrCreateSampler(const Texture& texture) -> VulkanResult<VkSa
         anisotropy = std::min(texture.anisotropy, limits.maxSamplerAnisotropy);
     }
 
-    const auto properties = VKSamplerProperties {
+    const auto properties = VulkanSamplerProperties {
         .min_filter = min_filter.filter,
         .mag_filter = texture.mag_filter == Texture::MagFilter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR,
         .mipmap_mode = min_filter.mipmap_mode,

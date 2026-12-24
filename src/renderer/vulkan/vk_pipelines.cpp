@@ -13,8 +13,8 @@
 
 namespace vglx {
 
-auto VKPipelines::GetPipeline(const VKPipelineProperties& properties) -> VulkanResult<VkPipeline> {
-    auto it = std::ranges::find(cache, properties, &std::pair<VKPipelineProperties, VkPipeline>::first);
+auto VKPipelines::GetPipeline(const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline> {
+    auto it = std::ranges::find(cache, properties, &std::pair<VulkanPipelineProperties, VkPipeline>::first);
     if (it != cache.end()) {
         return it->second;
     }

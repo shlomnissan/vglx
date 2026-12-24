@@ -60,6 +60,42 @@ auto get_material_texture(const Material& material, VKTextureMap texture_map) ->
     return nullptr;
 }
 
+auto get_blend_state(Material::Blending blending) -> VulkanBlendState {
+    using enum Material::Blending;
+    switch (blending) {
+        case None: return {};
+        case Normal: return {
+            true,
+            VK_BLEND_FACTOR_SRC_ALPHA,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            VK_BLEND_FACTOR_ONE,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        };
+        case Additive: return {
+            true,
+            VK_BLEND_FACTOR_SRC_ALPHA,
+            VK_BLEND_FACTOR_ONE,
+            VK_BLEND_FACTOR_ONE,
+            VK_BLEND_FACTOR_ONE
+        };
+        case Subtractive: return {
+            true,
+            VK_BLEND_FACTOR_ZERO,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
+            VK_BLEND_FACTOR_ZERO,
+            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        };
+        case Multiply: return {
+            true,
+            VK_BLEND_FACTOR_ZERO,
+            VK_BLEND_FACTOR_SRC_COLOR,
+            VK_BLEND_FACTOR_ZERO,
+            VK_BLEND_FACTOR_SRC_ALPHA
+        };
+    }
+    VGLX_UNREACHABLE();
+}
+
 auto get_cull_mode(Material::Side side) -> VkCullModeFlags {
     using enum Material::Side;
     switch (side) {
@@ -371,6 +407,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         .depth_test = material->depth_test,
         .depth_write = material->depth_test && !material->transparent,
         .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS,
+        .blend = get_blend_state(material->transparent ? material->blending : Material::Blending::None),
         .sample_count = sample_count_
     });
 

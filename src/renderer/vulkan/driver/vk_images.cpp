@@ -76,7 +76,7 @@ auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanRe
     return image_view;
 }
 
-auto vk_create_sampler(const VulkanDevice& device, const VKSamplerProperties& properties) -> VulkanResult<VkSampler> {
+auto vk_create_sampler(const VulkanDevice& device, const VulkanSamplerProperties& properties) -> VulkanResult<VkSampler> {
     const auto create_info = VkSamplerCreateInfo {
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = properties.mag_filter,

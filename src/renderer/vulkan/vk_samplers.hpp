@@ -17,7 +17,7 @@ class Texture;
 
 struct VKSamplers {
     struct Entry {
-        VKSamplerProperties properties;
+        VulkanSamplerProperties properties;
         VkSampler sampler {VK_NULL_HANDLE};
     };
 

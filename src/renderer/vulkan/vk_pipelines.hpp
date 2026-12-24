@@ -17,7 +17,7 @@ namespace vglx {
 struct VKPipelines {
     const VulkanDevice& device;
 
-    std::vector<std::pair<VKPipelineProperties, VkPipeline>> cache {};
+    std::vector<std::pair<VulkanPipelineProperties, VkPipeline>> cache {};
 
     explicit VKPipelines(const VulkanDevice& device) : device(device) {};
 
@@ -27,7 +27,7 @@ struct VKPipelines {
     auto operator=(const VKPipelines&) -> VKPipelines& = delete;
     auto operator=(VKPipelines&&) -> VKPipelines& = delete;
 
-    auto GetPipeline(const VKPipelineProperties& properties) -> VulkanResult<VkPipeline>;
+    auto GetPipeline(const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline>;
 
     auto Destroy() -> void;
 

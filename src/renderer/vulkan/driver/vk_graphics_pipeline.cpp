@@ -13,7 +13,7 @@
 
 namespace vglx {
 
-auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& properties) -> VulkanResult<VkPipeline> {
+auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties) -> VulkanResult<VkPipeline> {
     const auto& program = *properties.program;
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
@@ -76,7 +76,13 @@ auto vk_create_pipeline(const VulkanDevice& device, const VKPipelineProperties& 
     };
 
     auto color_blend_attachment = VkPipelineColorBlendAttachmentState {
-        .blendEnable = VK_FALSE,
+        .blendEnable = properties.blend.enabled,
+        .srcColorBlendFactor = properties.blend.src_color,
+        .dstColorBlendFactor = properties.blend.dst_color,
+        .colorBlendOp = VK_BLEND_OP_ADD,
+        .srcAlphaBlendFactor = properties.blend.src_alpha,
+        .dstAlphaBlendFactor = properties.blend.dst_alpha,
+        .alphaBlendOp = VK_BLEND_OP_ADD,
         .colorWriteMask =
             VK_COLOR_COMPONENT_R_BIT |
             VK_COLOR_COMPONENT_G_BIT |
