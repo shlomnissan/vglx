@@ -606,6 +606,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(result.error().message);
     }
 
+    images_.Collect();
+
     if (recreate_swapchain_) {
         auto swapchain = vk_create_swapchain({
             .device = device_,

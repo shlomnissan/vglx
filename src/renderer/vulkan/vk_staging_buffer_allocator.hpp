@@ -29,6 +29,7 @@ struct VKStagingBufferAllocator {
     };
 
     static constexpr auto kBlockSize = 65536; // 64 KiB
+    static constexpr auto kMaxRetainedBytes = 2097152; // 2 MiB
 
     std::vector<Block> blocks {};
 
@@ -46,7 +47,7 @@ struct VKStagingBufferAllocator {
 
     auto WriteContiguous(const VulkanDevice& device, std::span<const std::byte> data, VkDeviceSize alignment) -> VulkanResult<Slice>;
 
-    auto Reset() -> void;
+    auto Reset(const VulkanDevice& device) -> void;
 
     auto Destroy(const VulkanDevice& device) -> void;
 

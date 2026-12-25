@@ -9,9 +9,16 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace vglx {
+
+namespace {
+
+constexpr auto kMaxUniformBlockSize = 262144u;
+
+}
 
 auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
     auto frame = vk_create_frame(device);
@@ -24,7 +31,10 @@ auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
 
     const auto& limits = device.device_properties.limits;
     uniform_buffer_allocator.alignment = limits.minUniformBufferOffsetAlignment;
-    uniform_buffer_allocator.block_size = limits.maxUniformBufferRange;
+    uniform_buffer_allocator.block_size = std::min(
+        limits.maxUniformBufferRange,
+        kMaxUniformBlockSize
+    );
 
     return {};
 }
@@ -170,7 +180,7 @@ auto VKFrame::PrepareUploads() -> void {
 }
 
 auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
-    staging_allocator.Reset();
+    staging_allocator.Reset(device);
     uniform_buffer_allocator.Reset();
 
     retained_buffers.clear();

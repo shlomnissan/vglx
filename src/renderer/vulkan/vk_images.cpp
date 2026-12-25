@@ -12,7 +12,6 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
 
-#include <algorithm>
 #include <span>
 #include <variant>
 
@@ -27,17 +26,12 @@ constexpr auto kBytesPerPixel = 4;
 auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat format, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>> {
     if (!source) return vk_error("Missing texture image");
 
-    std::erase_if(cache, [](const Entry& entry) {
-        return entry.source.expired();
-    });
+    const auto key = Key { source.get(), format };
 
-    auto it = std::ranges::find_if(cache, [&](const Entry& entry) {
-        return entry.image->format == format && entry.source.lock() == source;
-    });
-
-    if (it != cache.end()) {
-        frame.retained_images.emplace_back(it->image);
-        return it->image;
+    auto it = cache.find(key);
+    if (it != cache.end() && !it->second.source.expired()) {
+        frame.retained_images.emplace_back(it->second.image);
+        return it->second.image;
     }
 
     if (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB) {
@@ -116,9 +110,15 @@ auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat f
         .dst_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
     });
 
-    cache.emplace_back(Entry {.source = source, .image = shared_image});
+    cache.insert_or_assign(key, Entry {.source = source, .image = shared_image});
 
     return shared_image;
+}
+
+auto VKImages::Collect() -> void {
+    std::erase_if(cache, [](const auto& entry) {
+        return entry.second.source.expired();
+    });
 }
 
 auto VKImages::Destroy() -> void {

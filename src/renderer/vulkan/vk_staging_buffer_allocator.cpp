@@ -62,6 +62,7 @@ auto VKStagingBufferAllocator::WriteContiguous(const VulkanDevice& device, std::
     if (alignment == 0) {
         return vk_error("Staging buffer write alignment must be greater than zero");
     }
+
     if (data.empty()) {
         return vk_error("Cannot write an empty contiguous staging buffer slice");
     }
@@ -91,8 +92,27 @@ auto VKStagingBufferAllocator::WriteContiguous(const VulkanDevice& device, std::
     return WriteSlice(device, block, block.buffer.size - block_capacity, data);
 }
 
-auto VKStagingBufferAllocator::Reset() -> void {
-    for (auto& block : blocks) block.write_offset = 0;
+auto VKStagingBufferAllocator::Reset(const VulkanDevice& device) -> void {
+    auto retained_bytes = VkDeviceSize {0};
+    auto retained_blocks = std::size_t {0};
+
+    for (auto i = std::size_t {0}; i < blocks.size(); ++i) {
+        auto& block = blocks[i];
+        if (block.buffer.size > kMaxRetainedBytes - retained_bytes) {
+            vk_destroy_buffer(device, block.buffer);
+            continue;
+        }
+
+        retained_bytes += block.buffer.size;
+        block.write_offset = 0;
+
+        if (i != retained_blocks) {
+            blocks[retained_blocks] = block;
+        }
+        ++retained_blocks;
+    }
+
+    blocks.resize(retained_blocks);
     curr_block = 0;
 }
 
