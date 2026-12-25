@@ -113,7 +113,7 @@ auto load_texture(
     texture->wrap_t = ref.wrap_t;
     texture->min_filter = ref.min_filter;
     texture->mag_filter = ref.mag_filter;
-    texture->generate_mipamps =
+    texture->generate_mipmaps =
         ref.min_filter == Texture::MinFilter::NearestMipmapNearest ||
         ref.min_filter == Texture::MinFilter::LinearMipmapNearest  ||
         ref.min_filter == Texture::MinFilter::NearestMipmapLinear  ||

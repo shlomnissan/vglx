@@ -29,7 +29,7 @@ DynamicTexture2D::DynamicTexture2D(const Parameters& params) :
     format = params.format;
     color_space = params.color_space;
     row_alignment = RowAlignment::OneByte;
-    generate_mipamps = false;
+    generate_mipmaps = false;
     min_filter = MinFilter::Nearest;
     mag_filter = MagFilter::Nearest;
 }

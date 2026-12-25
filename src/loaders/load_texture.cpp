@@ -21,7 +21,7 @@ auto LoadTexture(
     }
 
     auto out = Texture2D::Create(image.value());
-    out->generate_mipamps = false;
+    out->generate_mipmaps = false;
     out->min_filter = Texture::MinFilter::Linear;
     out->mag_filter = Texture::MagFilter::Linear;
     out->color_space = color_space;
@@ -39,7 +39,7 @@ auto LoadHDRTexture(
     }
 
     auto out = Texture2D::Create(image.value());
-    out->generate_mipamps = false;
+    out->generate_mipmaps = false;
     out->min_filter = Texture::MinFilter::Linear;
     out->mag_filter = Texture::MagFilter::Linear;
     out->color_space = Texture::ColorSpace::Linear;

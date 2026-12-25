@@ -174,7 +174,7 @@ auto GLTextures::GenerateTexture(Texture* texture) -> GLuint {
                 );
             }, tex->image->data);
 
-            if (tex->generate_mipamps) glGenerateMipmap(GL_TEXTURE_2D);
+            if (tex->generate_mipmaps) glGenerateMipmap(GL_TEXTURE_2D);
         } else {
             glTexImage2D(
                 GL_TEXTURE_2D,
@@ -245,7 +245,7 @@ auto GLTextures::GenerateTexture(Texture* texture) -> GLuint {
         upload_face(GL_TEXTURE_CUBE_MAP_POSITIVE_Z, *tex->images.positive_z);
         upload_face(GL_TEXTURE_CUBE_MAP_NEGATIVE_Z, *tex->images.negative_z);
 
-        if (tex->generate_mipamps) glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+        if (tex->generate_mipmaps) glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
         apply_sampler_params(GL_TEXTURE_CUBE_MAP, tex);
 
         // Cube maps always clamp to edge to avoid seams across faces.

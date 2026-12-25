@@ -163,7 +163,7 @@ public:
     float anisotropy {1.0f};
 
     /// @brief Enables automatic mipmap generation for this texture.
-    bool generate_mipamps {false};
+    bool generate_mipmaps {false};
 
     /// @brief Texture storage format.
     Format format {Format::RGBA8};
