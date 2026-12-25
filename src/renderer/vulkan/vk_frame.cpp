@@ -18,6 +18,11 @@ namespace {
 
 constexpr auto kMaxUniformBlockSize = 262144u;
 
+constexpr auto kTransientAttachmentAllocation = VmaAllocationCreateInfo {
+    .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+    .preferredFlags = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT
+};
+
 }
 
 auto VKFrame::Initialize(const VulkanDevice& device) -> VulkanResult<void> {
@@ -49,8 +54,9 @@ auto VKFrame::CreateColorAttachment(const VulkanDevice& device, VkExtent2D exten
         .device = device,
         .extent = extent,
         .format = format,
-        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-        .sample_count = samples
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+        .sample_count = samples,
+        .allocation = kTransientAttachmentAllocation
     });
 
     if (!image.has_value()) {
@@ -71,9 +77,10 @@ auto VKFrame::CreateDepthAttachment(const VulkanDevice& device, VkExtent2D exten
         .device = device,
         .extent = extent,
         .format = format,
-        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
         .sample_count = samples,
-        .aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT
+        .aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT,
+        .allocation = kTransientAttachmentAllocation
     });
 
     if (!image.has_value()) {

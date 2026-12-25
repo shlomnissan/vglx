@@ -150,7 +150,7 @@ auto vk_get_attachment_sample_counts(const VulkanDevice& device, VkFormat color_
             format,
             VK_IMAGE_TYPE_2D,
             VK_IMAGE_TILING_OPTIMAL,
-            usage,
+            usage | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
             0,
             &properties
         );
