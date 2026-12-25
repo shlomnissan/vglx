@@ -60,7 +60,9 @@ auto vk_create_image_view(const VulkanParamsCreateImageView& params) -> VulkanRe
 
 auto vk_create_instance(std::span<const char* const> extensions) -> VulkanResult<VulkanInstance>;
 
-auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties, const VkSpecializationInfo* fragment_constants = nullptr) -> VulkanResult<VkPipeline>;
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VkPipeline>;
+
+auto vk_create_pipeline_cache(const VulkanDevice& device) -> VulkanResult<VkPipelineCache>;
 
 auto vk_create_pipeline_layout(const VulkanParamsCreatePipelineLayout& params) -> VulkanResult<VkPipelineLayout>;
 
@@ -93,6 +95,8 @@ auto vk_destroy_image_view(const VulkanDevice& device, VkImageView image_view) -
 auto vk_destroy_instance(VulkanInstance& instance) -> void;
 
 auto vk_destroy_pipeline(const VulkanDevice& device, VkPipeline pipeline) -> void;
+
+auto vk_destroy_pipeline_cache(const VulkanDevice& device, VkPipelineCache pipeline_cache) -> void;
 
 auto vk_destroy_pipeline_layout(const VulkanDevice& device, VkPipelineLayout pipeline_layout) -> void;
 

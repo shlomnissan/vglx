@@ -251,6 +251,15 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
         return fail(result.error().message);
     }
 
+    result = pipelines_.Initialize();
+    if (!result.has_value()) {
+        const auto& error = result.error();
+        if (error.result != VK_ERROR_OUT_OF_HOST_MEMORY && error.result != VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            return fail(error.message);
+        }
+        Logger::Log(LogLevel::Warning, "{}. Continuing without a pipeline cache", error.message);
+    }
+
     window_ = &window;
 
     info_ = get_driver_info(device_);

@@ -31,6 +31,8 @@ struct VKPipelineKey {
 struct VKPipelines {
     const VulkanDevice& device;
 
+    VkPipelineCache pipeline_cache {VK_NULL_HANDLE};
+
     std::vector<std::pair<VKPipelineKey, VkPipeline>> cache {};
 
     explicit VKPipelines(const VulkanDevice& device) : device(device) {};
@@ -40,6 +42,8 @@ struct VKPipelines {
 
     auto operator=(const VKPipelines&) -> VKPipelines& = delete;
     auto operator=(VKPipelines&&) -> VKPipelines& = delete;
+
+    auto Initialize() -> VulkanResult<void>;
 
     auto GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeline>;
 

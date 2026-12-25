@@ -13,7 +13,8 @@
 
 namespace vglx {
 
-auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperties& properties, const VkSpecializationInfo* fragment_constants) -> VulkanResult<VkPipeline> {
+auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VkPipeline> {
+    const auto& properties = params.properties;
     const auto& program = *properties.program;
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
@@ -27,7 +28,7 @@ auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperti
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
             .module = program.shaders.fragment->handle,
             .pName = "main",
-            .pSpecializationInfo = fragment_constants
+            .pSpecializationInfo = params.fragment_constants
         }
     };
 
@@ -141,14 +142,35 @@ auto vk_create_pipeline(const VulkanDevice& device, const VulkanPipelineProperti
         .basePipelineIndex = -1
     };
 
-    auto result = vkCreateGraphicsPipelines(device.handle, VK_NULL_HANDLE, 1, &pipeline_create_info, nullptr, &pipeline);
+    auto result = vkCreateGraphicsPipelines(
+        params.device.handle,
+        params.pipeline_cache,
+        1,
+        &pipeline_create_info,
+        nullptr,
+        &pipeline
+    );
 
     if (result != VK_SUCCESS) {
-        vk_destroy_pipeline(device, pipeline);
+        vk_destroy_pipeline(params.device, pipeline);
         return vk_error(result, "Failed to create pipeline");
     }
 
     return pipeline;
+}
+
+auto vk_create_pipeline_cache(const VulkanDevice& device) -> VulkanResult<VkPipelineCache> {
+    auto create_info = VkPipelineCacheCreateInfo {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO
+    };
+
+    auto pipeline_cache = VkPipelineCache {VK_NULL_HANDLE};
+    auto result = vkCreatePipelineCache(device.handle, &create_info, nullptr, &pipeline_cache);
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to create pipeline cache");
+    }
+
+    return pipeline_cache;
 }
 
 auto vk_create_pipeline_layout(const VulkanParamsCreatePipelineLayout& params) -> VulkanResult<VkPipelineLayout> {
@@ -178,6 +200,12 @@ auto vk_destroy_pipeline_layout(const VulkanDevice& device, VkPipelineLayout pip
 auto vk_destroy_pipeline(const VulkanDevice& device, VkPipeline pipeline) -> void {
     if (pipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device.handle, pipeline, nullptr);
+    }
+}
+
+auto vk_destroy_pipeline_cache(const VulkanDevice& device, VkPipelineCache pipeline_cache) -> void {
+    if (pipeline_cache != VK_NULL_HANDLE) {
+        vkDestroyPipelineCache(device.handle, pipeline_cache, nullptr);
     }
 }
 

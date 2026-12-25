@@ -15,6 +15,17 @@
 
 namespace vglx {
 
+auto VKPipelines::Initialize() -> VulkanResult<void> {
+    auto result = vk_create_pipeline_cache(device);
+    if (!result.has_value()) {
+        return std::unexpected(result.error());
+    }
+
+    pipeline_cache = result.value();
+
+    return {};
+}
+
 auto VKPipelines::GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeline> {
     auto it = std::ranges::find(cache, key, &std::pair<VKPipelineKey, VkPipeline>::first);
     if (it != cache.end()) {
@@ -41,7 +52,12 @@ auto VKPipelines::GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeli
         .pData = &key.constants
     };
 
-    auto pipeline = vk_create_pipeline(device, key.properties, &specialization);
+    auto pipeline = vk_create_pipeline({
+        .device = device,
+        .properties = key.properties,
+        .fragment_constants = &specialization,
+        .pipeline_cache = pipeline_cache
+    });
 
     if (pipeline.has_value()) {
         cache.emplace_back(key, pipeline.value());
@@ -54,7 +70,12 @@ auto VKPipelines::Destroy() -> void {
     for (auto& [key, pipeline] : cache) {
         vk_destroy_pipeline(device, pipeline);
     }
+
     cache.clear();
+
+    vk_destroy_pipeline_cache(device, pipeline_cache);
+
+    pipeline_cache = VK_NULL_HANDLE;
 }
 
 VKPipelines::~VKPipelines() {

@@ -24,6 +24,7 @@ namespace vglx {
 constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
 struct VKProgram;
+struct VulkanPipelineProperties;
 struct VulkanSurface;
 struct VulkanSwapchainImage;
 
@@ -164,6 +165,13 @@ struct VulkanParamsCreateImageView {
     VkFormat format;
     VkImageAspectFlags aspect_flags {VK_IMAGE_ASPECT_COLOR_BIT};
     uint32_t mip_levels {1};
+};
+
+struct VulkanParamsCreatePipeline {
+    const VulkanDevice& device;
+    const VulkanPipelineProperties& properties;
+    const VkSpecializationInfo* fragment_constants {nullptr};
+    VkPipelineCache pipeline_cache {VK_NULL_HANDLE};
 };
 
 struct VulkanParamsCreatePipelineLayout {
