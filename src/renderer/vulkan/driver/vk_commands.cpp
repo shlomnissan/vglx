@@ -7,6 +7,7 @@
 
 #include "vk_driver.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace vglx {
@@ -136,6 +137,59 @@ auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params
         1,
         &region
     );
+}
+
+auto vk_command_generate_mipmaps(const VulkanParamsGenerateMipmaps& params) -> void {
+    auto src = VkOffset3D {
+        static_cast<int32_t>(params.extent.width),
+        static_cast<int32_t>(params.extent.height),
+        1
+    };
+
+    for (auto level = 1u; level < params.mip_levels; ++level) {
+        vk_command_transition_image_layout({
+            .image = params.image,
+            .command_buffer = params.command_buffer,
+            .old_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .new_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            .src_stage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+            .src_access = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dst_stage = VK_PIPELINE_STAGE_2_BLIT_BIT,
+            .dst_access = VK_ACCESS_2_TRANSFER_READ_BIT,
+            .base_level = level - 1,
+            .level_count = 1
+        });
+
+        const auto dst = VkOffset3D {std::max(src.x / 2, 1), std::max(src.y / 2, 1), 1};
+
+        const auto region = VkImageBlit {
+            .srcSubresource = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .mipLevel = level - 1,
+                .layerCount = 1
+            },
+            .srcOffsets = {{}, src},
+            .dstSubresource = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .mipLevel = level,
+                .layerCount = 1
+            },
+            .dstOffsets = {{}, dst}
+        };
+
+        vkCmdBlitImage(
+            params.command_buffer,
+            params.image,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            params.image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            1,
+            &region,
+            VK_FILTER_LINEAR
+        );
+
+        src = dst;
+    }
 }
 
 auto vk_command_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void {

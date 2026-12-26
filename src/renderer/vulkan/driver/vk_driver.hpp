@@ -36,6 +36,8 @@ auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params
 
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
 
+auto vk_command_generate_mipmaps(const VulkanParamsGenerateMipmaps& params) -> void;
+
 auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& frame, const VulkanSwapchainImage& image) -> VulkanResult<void>;
 
 auto vk_command_transition_image_layout(const VulkanParamsTransitionImageLayout& params) -> void;

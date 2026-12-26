@@ -12,6 +12,8 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
 
+#include <algorithm>
+#include <bit>
 #include <span>
 #include <variant>
 
@@ -23,10 +25,17 @@ constexpr auto kBytesPerPixel = 4;
 
 }
 
-auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat format, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>> {
+auto VKImages::GetOrUploadImage(const Parameters& params) -> VulkanResult<std::shared_ptr<VulkanImage>> {
+    auto& frame = params.frame;
+    const auto& source = params.source;
     if (!source) return vk_error("Missing texture image");
 
-    const auto key = Key { source.get(), format };
+    auto mip_levels = uint32_t {1u};
+    if (params.generate_mipmaps) {
+        mip_levels = static_cast<uint32_t>(std::bit_width(std::max(source->width, source->height)));
+    }
+
+    const auto key = Key {source.get(), params.format, mip_levels};
 
     auto it = cache.find(key);
     if (it != cache.end() && !it->second.source.expired()) {
@@ -34,7 +43,7 @@ auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat f
         return it->second.image;
     }
 
-    if (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB) {
+    if (params.format != VK_FORMAT_R8G8B8A8_UNORM && params.format != VK_FORMAT_R8G8B8A8_SRGB) {
         return vk_error("Texture upload requires an RGBA8 format");
     }
 
@@ -57,11 +66,19 @@ auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat f
         }
     };
 
+    auto extent = VkExtent2D {source->width, source->height};
+    auto usage = VkImageUsageFlags {VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT};
+
+    if (mip_levels > 1) {
+        usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
+
     auto image = vk_create_image({
         .device = device,
-        .extent = {source->width, source->height},
-        .format = format,
-        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+        .extent = extent,
+        .format = params.format,
+        .usage = usage,
+        .mip_levels = mip_levels
     });
 
     if (!image.has_value()) {
@@ -87,7 +104,7 @@ auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat f
         .image = shared_image->handle,
         .command_buffer = frame.handles.upload_command_buffer,
         .new_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .dst_stage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dst_stage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
         .dst_access = VK_ACCESS_2_TRANSFER_WRITE_BIT
     });
 
@@ -96,18 +113,40 @@ auto VKImages::GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat f
         .src_buffer = slice->buffer,
         .dst_image = shared_image->handle,
         .src_offset = slice->offset,
-        .extent = {source->width, source->height}
+        .extent = extent
     });
+
+    if (mip_levels > 1) {
+        vk_command_generate_mipmaps({
+            .command_buffer = frame.handles.upload_command_buffer,
+            .image = shared_image->handle,
+            .extent = extent,
+            .mip_levels = mip_levels
+        });
+
+        vk_command_transition_image_layout({
+            .image = shared_image->handle,
+            .command_buffer = frame.handles.upload_command_buffer,
+            .old_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            .new_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .src_stage = VK_PIPELINE_STAGE_2_BLIT_BIT,
+            .src_access = VK_ACCESS_2_TRANSFER_READ_BIT,
+            .dst_stage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dst_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .level_count = mip_levels - 1
+        });
+    }
 
     vk_command_transition_image_layout({
         .image = shared_image->handle,
         .command_buffer = frame.handles.upload_command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .new_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        .src_stage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .src_stage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
         .src_access = VK_ACCESS_2_TRANSFER_WRITE_BIT,
         .dst_stage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-        .dst_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
+        .dst_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .base_level = mip_levels - 1
     });
 
     cache.insert_or_assign(key, Entry {.source = source, .image = shared_image});

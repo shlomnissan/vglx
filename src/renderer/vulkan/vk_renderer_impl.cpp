@@ -781,7 +781,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     if (frames_[current_frame_].has_uploads) {
         const auto after_uploads_barrier = VkMemoryBarrier2 {
             .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
             .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
             .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
             .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
@@ -896,8 +896,13 @@ auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_m
         ? VK_FORMAT_R8G8B8A8_SRGB
         : VK_FORMAT_R8G8B8A8_UNORM;
 
-    const auto& source = static_cast<const Texture2D&>(*texture).image;
-    auto image = images_.GetOrUploadImage(source, format, frames_[current_frame_]);
+    auto image = images_.GetOrUploadImage({
+        .frame = frames_[current_frame_],
+        .format = format,
+        .source = static_cast<const Texture2D&>(*texture).image,
+        .generate_mipmaps = texture->generate_mipmaps
+    });
+
     if (!image.has_value()) {
         return std::unexpected(image.error());
     }

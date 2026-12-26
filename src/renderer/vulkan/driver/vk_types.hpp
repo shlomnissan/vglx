@@ -154,6 +154,7 @@ struct VulkanParamsCreateImage {
     VkExtent2D extent;
     VkFormat format;
     VkImageUsageFlags usage;
+    uint32_t mip_levels {1};
     VkSampleCountFlagBits sample_count {VK_SAMPLE_COUNT_1_BIT};
     VkImageAspectFlags aspect_flags {VK_IMAGE_ASPECT_COLOR_BIT};
     VmaAllocationCreateInfo allocation {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
@@ -186,6 +187,13 @@ struct VulkanParamsCreateSwapchain {
     VkExtent2D extent;
     bool vsync;
     VkSwapchainKHR old_swapchain {VK_NULL_HANDLE};
+};
+
+struct VulkanParamsGenerateMipmaps {
+    VkCommandBuffer command_buffer;
+    VkImage image;
+    VkExtent2D extent;
+    uint32_t mip_levels;
 };
 
 struct VulkanParamsTransitionImageLayout {

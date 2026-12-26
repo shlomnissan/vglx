@@ -11,7 +11,7 @@ auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<Vulk
         .imageType = VK_IMAGE_TYPE_2D,
         .format = params.format,
         .extent = {params.extent.width, params.extent.height, 1},
-        .mipLevels = 1,
+        .mipLevels = params.mip_levels,
         .arrayLayers = 1,
         .samples = params.sample_count,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
@@ -39,7 +39,8 @@ auto vk_create_image(const VulkanParamsCreateImage& params) -> VulkanResult<Vulk
         .device = params.device,
         .image = image.handle,
         .format = params.format,
-        .aspect_flags = params.aspect_flags
+        .aspect_flags = params.aspect_flags,
+        .mip_levels = params.mip_levels
     });
 
     if (!image_view.has_value()) {

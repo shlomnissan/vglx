@@ -11,6 +11,7 @@
 #include "utilities/hash.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
 
@@ -20,9 +21,17 @@ struct Image;
 struct VKFrame;
 
 struct VKImages {
+    struct Parameters {
+        VKFrame& frame;
+        VkFormat format;
+        const std::shared_ptr<Image>& source;
+        bool generate_mipmaps {false};
+    };
+
     struct Key {
         const Image* source;
         VkFormat format;
+        uint32_t mip_levels;
 
         auto operator==(const Key&) const -> bool = default;
     };
@@ -32,6 +41,7 @@ struct VKImages {
             auto hash = std::size_t {0};
             HashCombine(hash, key.source);
             HashCombine(hash, key.format);
+            HashCombine(hash, key.mip_levels);
             return hash;
         }
     };
@@ -53,7 +63,7 @@ struct VKImages {
     auto operator=(const VKImages&) -> VKImages& = delete;
     auto operator=(VKImages&&) -> VKImages& = delete;
 
-    auto GetOrUploadImage(const std::shared_ptr<Image>& source, VkFormat format, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+    auto GetOrUploadImage(const Parameters& params) -> VulkanResult<std::shared_ptr<VulkanImage>>;
 
     auto Collect() -> void;
 
