@@ -174,6 +174,39 @@ auto get_driver_info(const VulkanDevice& device) -> Renderer::DriverInfo {
     };
 }
 
+auto get_viewport(const VulkanDevice& device, VkExtent2D extent, const std::optional<Renderer::Viewport>& requested) -> std::optional<VkViewport> {
+    const auto [x, y, width, height] = requested.value_or(Renderer::Viewport {
+        .width = static_cast<int>(extent.width),
+        .height = static_cast<int>(extent.height)
+    });
+
+    const auto viewport = VkViewport {
+        .x = static_cast<float>(x),
+        .y = static_cast<float>(extent.height) - static_cast<float>(y),
+        .width = static_cast<float>(width),
+        .height = -static_cast<float>(height),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f
+    };
+
+    const auto& limits = device.device_properties.limits;
+    const auto [max_width, max_height] = limits.maxViewportDimensions;
+    const auto [min_bound, max_bound] = limits.viewportBoundsRange;
+
+    if (width <= 0 || height <= 0 ||
+        std::cmp_greater(width, max_width) ||
+        std::cmp_greater(height, max_height) ||
+        viewport.x < min_bound ||
+        viewport.x + viewport.width > max_bound ||
+        viewport.y > max_bound ||
+        viewport.y + viewport.height < min_bound
+    ) {
+        return std::nullopt;
+    }
+
+    return viewport;
+}
+
 auto handle_texture_error(const Renderable& renderable, const VulkanError& error) -> VulkanResult<bool> {
     const auto out_of_memory = error.result == VK_ERROR_OUT_OF_HOST_MEMORY || error.result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
     if (error.result.has_value() && !out_of_memory) {
@@ -641,6 +674,11 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         recreate_swapchain_ = false;
     }
 
+    const auto viewport = get_viewport(device_, swapchain_.extent, viewport_);
+    if (!viewport.has_value()) {
+        return {.status = RenderStatus::InvalidRequest, .message = "Invalid viewport dimensions or bounds"};
+    }
+
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
     if (!next_image.has_value()) {
         return fail(next_image.error().message);
@@ -738,22 +776,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     vkCmdBeginRendering(command_buffer, &rendering_info);
 
-    auto& extent = swapchain_.extent;
-    auto vw = static_cast<float>(extent.width);
-    auto vh = static_cast<float>(extent.height);
-    auto viewport = VkViewport {
-        .x = 0.0f,
-        .y = vh,
-        .width = vw,
-        .height = -vh,
-        .minDepth = 0.0f,
-        .maxDepth = 1.0f
-    };
-
-    auto scissor = VkRect2D {.offset = {0, 0}, .extent = extent};
-
-    vkCmdSetViewport(command_buffer, 0, 1, &viewport);
-    vkCmdSetScissor(command_buffer, 0, 1, &scissor);
+    vkCmdSetViewport(command_buffer, 0, 1, &viewport.value());
+    vkCmdSetScissor(command_buffer, 0, 1, &rendering_info.renderArea);
 
     const auto drawn = RenderScene(command_buffer, scene, camera);
     if (!drawn.has_value()) {
@@ -919,7 +943,9 @@ auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_m
     };
 }
 
-auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {}
+auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {
+    viewport_ = viewport;
+}
 
 auto Renderer::Impl::SetClearColor(const Color& color) -> void {
     params_.clear_color = color;

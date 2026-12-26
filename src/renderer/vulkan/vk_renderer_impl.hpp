@@ -100,6 +100,7 @@ private:
     Renderer::Limits limits_;
     Renderer::DriverInfo info_;
 
+    std::optional<Viewport> viewport_;
     std::optional<std::string> fatal_error_;
 
     std::size_t rendered_objects_per_frame_ {0};
