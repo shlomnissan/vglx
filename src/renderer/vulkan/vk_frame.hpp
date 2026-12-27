@@ -53,8 +53,6 @@ struct VKFrame {
 
     auto AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet>;
 
-    auto AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::span<const std::byte>> bindings) -> VulkanResult<VkDescriptorSet>;
-
     auto AllocateTextureSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const TextureBinding> bindings) -> VulkanResult<VkDescriptorSet>;
 
     auto PrepareUploads() -> void;

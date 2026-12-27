@@ -7,8 +7,9 @@
 
 #pragma once
 
-#include "renderer/vulkan/driver/vk_types.hpp"
+#include "vglx/math/matrix4.hpp"
 
+#include "renderer/vulkan/driver/vk_types.hpp"
 #include "renderer/vulkan/vk_shaders.hpp"
 
 #include <cstdint>
@@ -39,13 +40,19 @@ struct VKDescriptorSetLayout {
 };
 
 struct VKProgram {
+    static constexpr auto kModelPushConstantRange = VkPushConstantRange {
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+        .offset = 0,
+        .size = sizeof(Matrix4)
+    };
+
     VKProgramKey shaders;
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
     const VKDescriptorSetLayout* texture_layout {nullptr};
 
     bool uses_scene_layout {false};
-    bool uses_draw_layout {false};
+    bool uses_material_layout {false};
 };
 
 struct VKPrograms {
@@ -54,7 +61,7 @@ struct VKPrograms {
     std::deque<VKProgram> cache {};
 
     VKDescriptorSetLayout scene_layout {};
-    VKDescriptorSetLayout draw_layout {};
+    VKDescriptorSetLayout material_layout {};
     std::deque<VKDescriptorSetLayout> texture_layouts {};
 
     explicit VKPrograms(const VulkanDevice& device) : device(device) {}

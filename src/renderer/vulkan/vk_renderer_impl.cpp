@@ -449,24 +449,21 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
     }
 
-    if (program.value()->uses_draw_layout) {
-        const auto draw_uniforms = DrawUniforms {
-            .model = renderable.GetCachedWorldTransform()
-        };
-
-        auto draw_set = frame.AllocateUniformSet(device_, programs_.draw_layout, std::array {
-            as_uniform_bytes(draw_uniforms),
+    if (program.value()->uses_material_layout) {
+        auto material_set = frame.AllocateUniformSet(
+            device_,
+            programs_.material_layout,
             as_uniform_bytes(material_info->uniforms)
-        });
+        );
 
-        if (!draw_set.has_value()) {
-            return std::unexpected(draw_set.error());
+        if (!material_set.has_value()) {
+            return std::unexpected(material_set.error());
         }
 
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
             .pipeline_layout = program.value()->pipeline_layout,
-            .descriptor_set = draw_set.value(),
+            .descriptor_set = material_set.value(),
             .set_index = 1
         });
     }
@@ -477,6 +474,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             return handle_texture_error(renderable, result.error());
         }
     }
+
+    constexpr auto range = VKProgram::kModelPushConstantRange;
+
+    vkCmdPushConstants(
+        cmd,
+        program.value()->pipeline_layout,
+        range.stageFlags,
+        range.offset,
+        range.size,
+        &renderable.GetCachedWorldTransform()
+    );
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
     vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());

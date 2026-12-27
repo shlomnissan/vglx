@@ -10,6 +10,7 @@
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <format>
 #include <utility>
@@ -20,7 +21,7 @@ namespace vglx {
 namespace {
 
 constexpr std::size_t kSceneDescriptorSetIndex = 0;
-constexpr std::size_t kDrawDescriptorSetIndex = 1;
+constexpr std::size_t kMaterialDescriptorSetIndex = 1;
 constexpr std::size_t kTextureDescriptorSetIndex = 2;
 
 struct DescriptorSetInfo {
@@ -66,32 +67,16 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
     return sets;
 }
 
-auto validate_scene_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
+auto validate_uniform_layout(const DescriptorSetInfo& set, std::size_t index) -> VulkanResult<void> {
     if (set.bindings.size() != 1) {
-        return vk_error("Scene uniform set 0 requires exactly one binding");
+        return vk_error(std::format("Uniform set {} requires exactly one binding", index));
     }
 
     const auto& binding = set.bindings.front();
     if (binding.binding != 0 ||
         binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
         binding.descriptorCount != 1) {
-        return vk_error("Scene uniform set 0 requires a single uniform buffer at binding 0");
-    }
-
-    return {};
-}
-
-auto validate_draw_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
-    if (set.bindings.size() != 2) {
-        return vk_error("Draw uniform set 1 requires exactly two bindings");
-    }
-
-    for (const auto& binding : set.bindings) {
-        if (binding.binding > 1 ||
-            binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
-            binding.descriptorCount != 1) {
-            return vk_error("Draw uniform set 1 requires one uniform buffer at each of bindings 0 and 1");
-        }
+        return vk_error(std::format("Uniform set {} requires a single uniform buffer at binding 0", index));
     }
 
     return {};
@@ -130,15 +115,14 @@ auto create_descriptor_set_layout(const VulkanDevice& device, std::vector<VkDesc
 }
 
 auto VKPrograms::Initialize() -> VulkanResult<void> {
-    auto scene = create_descriptor_set_layout(device, {
-        VkDescriptorSetLayoutBinding {
-            .binding = 0,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
-        }
-    });
+    constexpr auto uniform_binding = VkDescriptorSetLayoutBinding {
+        .binding = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+    };
 
+    auto scene = create_descriptor_set_layout(device, {uniform_binding});
     if (!scene.has_value()) {
         Destroy();
         return std::unexpected(scene.error());
@@ -146,27 +130,13 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
 
     scene_layout = std::move(scene.value());
 
-    auto draw = create_descriptor_set_layout(device, {
-        VkDescriptorSetLayoutBinding {
-            .binding = 0,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
-        },
-        VkDescriptorSetLayoutBinding {
-            .binding = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
-        }
-    });
-
-    if (!draw.has_value()) {
+    auto material = create_descriptor_set_layout(device, {uniform_binding});
+    if (!material.has_value()) {
         Destroy();
-        return std::unexpected(draw.error());
+        return std::unexpected(material.error());
     }
 
-    draw_layout = std::move(draw.value());
+    material_layout = std::move(material.value());
 
     return {};
 }
@@ -192,22 +162,22 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         auto& set = sets.value()[i];
         if (i == kSceneDescriptorSetIndex) {
             if (!set.bindings.empty()) {
-                auto result = validate_scene_layout(set);
+                auto result = validate_uniform_layout(set, i);
                 if (!result.has_value()) {
                     return std::unexpected(result.error());
                 }
                 program.uses_scene_layout = true;
             }
             handles.push_back(scene_layout.handle);
-        } else if (i == kDrawDescriptorSetIndex) {
+        } else if (i == kMaterialDescriptorSetIndex) {
             if (!set.bindings.empty()) {
-                auto result = validate_draw_layout(set);
+                auto result = validate_uniform_layout(set, i);
                 if (!result.has_value()) {
                     return std::unexpected(result.error());
                 }
-                program.uses_draw_layout = true;
+                program.uses_material_layout = true;
             }
-            handles.push_back(draw_layout.handle);
+            handles.push_back(material_layout.handle);
         } else if (i == kTextureDescriptorSetIndex) {
             auto layout = GetTextureLayout(std::move(set.bindings));
             if (!layout.has_value()) {
@@ -222,7 +192,7 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     auto pipeline_layout = vk_create_pipeline_layout({
         .device = device,
         .set_layouts = handles,
-        .push_constants = {}
+        .push_constants = std::array {VKProgram::kModelPushConstantRange}
     });
 
     if (!pipeline_layout.has_value()) {
@@ -270,13 +240,13 @@ auto VKPrograms::Destroy() -> void {
     cache.clear();
 
     vk_destroy_descriptor_set_layout(device, scene_layout.handle);
-    vk_destroy_descriptor_set_layout(device, draw_layout.handle);
+    vk_destroy_descriptor_set_layout(device, material_layout.handle);
     for (const auto& layout : texture_layouts) {
         vk_destroy_descriptor_set_layout(device, layout.handle);
     }
 
     scene_layout = {};
-    draw_layout = {};
+    material_layout = {};
     texture_layouts.clear();
 }
 

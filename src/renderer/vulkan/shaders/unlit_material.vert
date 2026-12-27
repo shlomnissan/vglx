@@ -32,11 +32,11 @@ layout(std140, set = 0, binding = 0) uniform ub_Scene {
     uint u_FogMode;
 };
 
-layout(std140, set = 1, binding = 0) uniform ub_Draw {
+layout(push_constant) uniform pc_Draw {
     mat4 u_Model;
 };
 
-layout(std140, set = 1, binding = 1) uniform ub_MaterialUniform {
+layout(std140, set = 1, binding = 0) uniform ub_MaterialUniform {
     vec3 u_Color;
     float u_Opacity;
     float u_AlphaTest;

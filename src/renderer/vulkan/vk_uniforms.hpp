@@ -40,10 +40,6 @@ struct SceneUniforms {
     FogMode fog_mode {FogMode::Disabled};
 };
 
-struct DrawUniforms {
-    alignas(16) Matrix4 model {1.0f};
-};
-
 struct UnlitMaterialUniforms {
     alignas(16) Color color {};
     float opacity {1.0f};

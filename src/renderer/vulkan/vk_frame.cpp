@@ -97,12 +97,8 @@ auto VKFrame::CreateDepthAttachment(const VulkanDevice& device, VkExtent2D exten
 }
 
 auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet> {
-    return AllocateUniformSet(device, layout, std::array {data});
-}
-
-auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::span<const std::byte>> bindings) -> VulkanResult<VkDescriptorSet> {
-    if (bindings.size() != layout.counts.uniform_buffers) {
-        return vk_error("Uniform binding count does not match the descriptor set layout");
+    if (layout.counts.uniform_buffers != 1) {
+        return vk_error("Uniform set requires exactly one uniform buffer");
     }
 
     auto descriptor_set = descriptor_allocator.Allocate(device, layout);
@@ -110,29 +106,27 @@ auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorS
         return std::unexpected(descriptor_set.error());
     }
 
-    for (auto binding = uint32_t {0}; binding < bindings.size(); ++binding) {
-        auto slice = uniform_buffer_allocator.Write(device, bindings[binding]);
-        if (!slice.has_value()) {
-            return std::unexpected(slice.error());
-        }
-
-        const auto buffer_info = VkDescriptorBufferInfo {
-            .buffer = slice.value().buffer,
-            .offset = slice.value().offset,
-            .range = slice.value().size
-        };
-
-        vk_update_descriptor_set(device, std::array {
-            VkWriteDescriptorSet {
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .dstSet = descriptor_set.value(),
-                .dstBinding = binding,
-                .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .pBufferInfo = &buffer_info
-            }
-        });
+    auto slice = uniform_buffer_allocator.Write(device, data);
+    if (!slice.has_value()) {
+        return std::unexpected(slice.error());
     }
+
+    const auto buffer_info = VkDescriptorBufferInfo {
+        .buffer = slice.value().buffer,
+        .offset = slice.value().offset,
+        .range = slice.value().size
+    };
+
+    vk_update_descriptor_set(device, std::array {
+        VkWriteDescriptorSet {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = descriptor_set.value(),
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .pBufferInfo = &buffer_info
+        }
+    });
 
     return descriptor_set;
 }
