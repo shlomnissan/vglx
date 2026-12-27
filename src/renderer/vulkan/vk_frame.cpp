@@ -8,9 +8,11 @@
 #include "renderer/vulkan/vk_frame.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_materials.hpp"
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace vglx {
 
@@ -96,9 +98,23 @@ auto VKFrame::CreateDepthAttachment(const VulkanDevice& device, VkExtent2D exten
     return {};
 }
 
-auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet> {
+auto VKFrame::PrepareDescriptorSet(
+    const VulkanDevice& device,
+    const VKDescriptorSetLayout& layout,
+    std::span<const std::byte> uniforms,
+    std::span<const TextureBinding> textures
+) -> VulkanResult<VkDescriptorSet> {
     if (layout.counts.uniform_buffers != 1) {
-        return vk_error("Uniform set requires exactly one uniform buffer");
+        return vk_error("Descriptor set requires exactly one uniform buffer");
+    }
+
+    if (textures.size() != layout.counts.combined_image_samplers) {
+        return vk_error("Texture binding count does not match the descriptor set layout");
+    }
+
+    auto writes = std::array<VkWriteDescriptorSet, std::to_underlying(VKTextureMap::Count)> {};
+    if (1 + textures.size() > writes.size()) {
+        return vk_error("Descriptor set exceeds the supported binding count");
     }
 
     auto descriptor_set = descriptor_allocator.Allocate(device, layout);
@@ -106,7 +122,7 @@ auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorS
         return std::unexpected(descriptor_set.error());
     }
 
-    auto slice = uniform_buffer_allocator.Write(device, data);
+    auto slice = uniform_buffer_allocator.Write(device, uniforms);
     if (!slice.has_value()) {
         return std::unexpected(slice.error());
     }
@@ -117,43 +133,29 @@ auto VKFrame::AllocateUniformSet(const VulkanDevice& device, const VKDescriptorS
         .range = slice.value().size
     };
 
-    vk_update_descriptor_set(device, std::array {
-        VkWriteDescriptorSet {
+    writes[0] = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = descriptor_set.value(),
+        .dstBinding = 0,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .pBufferInfo = &buffer_info
+    };
+
+    auto count = std::size_t {1};
+    for (const auto& binding : textures) {
+        writes[count++] = {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
             .dstSet = descriptor_set.value(),
-            .dstBinding = 0,
+            .dstBinding = binding.binding,
+            .dstArrayElement = binding.array_element,
             .descriptorCount = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .pBufferInfo = &buffer_info
-        }
-    });
-
-    return descriptor_set;
-}
-
-auto VKFrame::AllocateTextureSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const TextureBinding> bindings) -> VulkanResult<VkDescriptorSet> {
-    if (bindings.size() != layout.counts.combined_image_samplers) {
-        return vk_error("Texture binding count does not match the descriptor set layout");
+            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            .pImageInfo = &binding.image
+        };
     }
 
-    auto descriptor_set = descriptor_allocator.Allocate(device, layout);
-    if (!descriptor_set.has_value()) {
-        return std::unexpected(descriptor_set.error());
-    }
-
-    for (const auto& binding : bindings) {
-        vk_update_descriptor_set(device, std::array {
-            VkWriteDescriptorSet {
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .dstSet = descriptor_set.value(),
-                .dstBinding = binding.binding,
-                .dstArrayElement = binding.array_element,
-                .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .pImageInfo = &binding.image
-            }
-        });
-    }
+    vk_update_descriptor_set(device, std::span {writes}.first(count));
 
     return descriptor_set;
 }

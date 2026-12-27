@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -22,7 +23,6 @@ namespace {
 
 constexpr std::size_t kSceneDescriptorSetIndex = 0;
 constexpr std::size_t kMaterialDescriptorSetIndex = 1;
-constexpr std::size_t kTextureDescriptorSetIndex = 2;
 
 struct DescriptorSetInfo {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -37,7 +37,7 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
                 return vk_error(std::format("Descriptor set {} exceeds the device limit of {} sets", binding.set, max_sets));
             }
 
-            if (binding.set > kTextureDescriptorSetIndex) {
+            if (binding.set > kMaterialDescriptorSetIndex) {
                 return vk_error(std::format("Unsupported descriptor set {}", binding.set));
             }
 
@@ -67,16 +67,15 @@ auto get_descriptor_sets(const VKProgramKey& shaders, uint32_t max_sets) -> Vulk
     return sets;
 }
 
-auto validate_uniform_layout(const DescriptorSetInfo& set, std::size_t index) -> VulkanResult<void> {
-    if (set.bindings.size() != 1) {
-        return vk_error(std::format("Uniform set {} requires exactly one binding", index));
-    }
+auto is_uniform_binding(const VkDescriptorSetLayoutBinding& binding) -> bool {
+    return binding.binding == 0 &&
+           binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER &&
+           binding.descriptorCount == 1;
+}
 
-    const auto& binding = set.bindings.front();
-    if (binding.binding != 0 ||
-        binding.descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
-        binding.descriptorCount != 1) {
-        return vk_error(std::format("Uniform set {} requires a single uniform buffer at binding 0", index));
+auto validate_scene_layout(const DescriptorSetInfo& set) -> VulkanResult<void> {
+    if (set.bindings.size() != 1 || !is_uniform_binding(set.bindings.front())) {
+        return vk_error("Scene set requires a single uniform buffer at binding 0");
     }
 
     return {};
@@ -130,14 +129,6 @@ auto VKPrograms::Initialize() -> VulkanResult<void> {
 
     scene_layout = std::move(scene.value());
 
-    auto material = create_descriptor_set_layout(device, {uniform_binding});
-    if (!material.has_value()) {
-        Destroy();
-        return std::unexpected(material.error());
-    }
-
-    material_layout = std::move(material.value());
-
     return {};
 }
 
@@ -162,7 +153,7 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
         auto& set = sets.value()[i];
         if (i == kSceneDescriptorSetIndex) {
             if (!set.bindings.empty()) {
-                auto result = validate_uniform_layout(set, i);
+                auto result = validate_scene_layout(set);
                 if (!result.has_value()) {
                     return std::unexpected(result.error());
                 }
@@ -170,22 +161,13 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
             }
             handles.push_back(scene_layout.handle);
         } else if (i == kMaterialDescriptorSetIndex) {
-            if (!set.bindings.empty()) {
-                auto result = validate_uniform_layout(set, i);
-                if (!result.has_value()) {
-                    return std::unexpected(result.error());
-                }
-                program.uses_material_layout = true;
-            }
-            handles.push_back(material_layout.handle);
-        } else if (i == kTextureDescriptorSetIndex) {
-            auto layout = GetTextureLayout(std::move(set.bindings));
+            auto layout = GetMaterialLayout(std::move(set.bindings));
             if (!layout.has_value()) {
                 return std::unexpected(layout.error());
             }
 
-            program.texture_layout = layout.value();
-            handles.push_back(program.texture_layout->handle);
+            program.material_layout = layout.value();
+            handles.push_back(program.material_layout->handle);
         }
     }
 
@@ -204,10 +186,10 @@ auto VKPrograms::GetProgram(const VKShader& vertex, const VKShader& fragment) ->
     return &cache.emplace_back(std::move(program));
 }
 
-auto VKPrograms::GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*> {
+auto VKPrograms::GetMaterialLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*> {
     std::ranges::sort(bindings, {}, &VkDescriptorSetLayoutBinding::binding);
 
-    for (const auto& layout : texture_layouts) {
+    for (const auto& layout : material_layouts) {
         const auto matches = std::ranges::equal(layout.bindings, bindings, [](const auto& a, const auto& b) {
             return a.binding == b.binding &&
                    a.descriptorType == b.descriptorType &&
@@ -218,9 +200,13 @@ auto VKPrograms::GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bind
         if (matches) return &layout;
     }
 
-    for (const auto& binding : bindings) {
-        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
-            return vk_error("Texture set requires a combined image sampler");
+    if (bindings.empty() || !is_uniform_binding(bindings.front())) {
+        return vk_error("Material set requires a single uniform buffer at binding 0");
+    }
+
+    for (const auto& binding : std::span {bindings}.subspan(1)) {
+        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || binding.descriptorCount != 1) {
+            return vk_error(std::format("Material set requires a single combined image sampler at binding {}", binding.binding));
         }
     }
 
@@ -229,7 +215,7 @@ auto VKPrograms::GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bind
         return std::unexpected(layout.error());
     }
 
-    return &texture_layouts.emplace_back(std::move(layout.value()));
+    return &material_layouts.emplace_back(std::move(layout.value()));
 }
 
 auto VKPrograms::Destroy() -> void {
@@ -240,14 +226,12 @@ auto VKPrograms::Destroy() -> void {
     cache.clear();
 
     vk_destroy_descriptor_set_layout(device, scene_layout.handle);
-    vk_destroy_descriptor_set_layout(device, material_layout.handle);
-    for (const auto& layout : texture_layouts) {
+    for (const auto& layout : material_layouts) {
         vk_destroy_descriptor_set_layout(device, layout.handle);
     }
 
     scene_layout = {};
-    material_layout = {};
-    texture_layouts.clear();
+    material_layouts.clear();
 }
 
 VKPrograms::~VKPrograms() {

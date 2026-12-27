@@ -24,8 +24,8 @@ class Material;
 class Texture;
 
 enum class VKTextureMap : uint32_t {
-    BaseColorMap = 0,
-    AlphaMap = 1,
+    BaseColorMap = 1,
+    AlphaMap = 2,
     Count
 };
 

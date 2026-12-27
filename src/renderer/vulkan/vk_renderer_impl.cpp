@@ -118,7 +118,7 @@ auto get_viewport(const VulkanDevice& device, VkExtent2D extent, const std::opti
     return viewport;
 }
 
-auto handle_texture_error(const Renderable& renderable, const VulkanError& error) -> VulkanResult<bool> {
+auto handle_material_error(const Renderable& renderable, const VulkanError& error) -> VulkanResult<bool> {
     const auto out_of_memory = error.result == VK_ERROR_OUT_OF_HOST_MEMORY || error.result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
     if (error.result.has_value() && !out_of_memory) {
         return std::unexpected(error);
@@ -269,7 +269,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
             : SceneUniforms::FogMode::Exponential;
     }
 
-    auto scene_set = frames_[current_frame_].AllocateUniformSet(
+    auto scene_set = frames_[current_frame_].PrepareDescriptorSet(
         device_,
         programs_.scene_layout,
         as_uniform_bytes(scene_uniforms)
@@ -449,29 +449,10 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
     }
 
-    if (program.value()->uses_material_layout) {
-        auto material_set = frame.AllocateUniformSet(
-            device_,
-            programs_.material_layout,
-            as_uniform_bytes(material_info->uniforms)
-        );
-
-        if (!material_set.has_value()) {
-            return std::unexpected(material_set.error());
-        }
-
-        vk_command_bind_descriptor_set({
-            .command_buffer = cmd,
-            .pipeline_layout = program.value()->pipeline_layout,
-            .descriptor_set = material_set.value(),
-            .set_index = 1
-        });
-    }
-
-    if (program.value()->texture_layout != nullptr) {
-        auto result = BindTextures(cmd, *program.value(), material_info->textures);
+    if (program.value()->material_layout != nullptr) {
+        auto result = BindMaterial(cmd, *program.value(), *material_info);
         if (!result.has_value()) {
-            return handle_texture_error(renderable, result.error());
+            return handle_material_error(renderable, result.error());
         }
     }
 
@@ -756,24 +737,20 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     return {.status = RenderStatus::Success};
 }
 
-auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program, const MaterialTextures& textures) -> VulkanResult<void> {
-    const auto& layout = *program.texture_layout;
-    auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count)> {};
-    if (layout.bindings.size() > bindings.size()) {
-        return vk_error("Texture set exceeds the number of supported material maps");
+auto Renderer::Impl::BindMaterial(VkCommandBuffer cmd, const VKProgram& program, const VKMaterialInfo& material) -> VulkanResult<void> {
+    const auto& layout = *program.material_layout;
+    auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count) - 1> {};
+    if (layout.counts.combined_image_samplers > bindings.size()) {
+        return vk_error("Material set exceeds the number of supported material maps");
     }
 
     auto count = std::size_t {0};
-    for (const auto& binding : layout.bindings) {
-        if (binding.descriptorCount != 1) {
-            return vk_error(std::format("Texture arrays are unsupported at binding {}", binding.binding));
-        }
-
-        if (binding.binding >= textures.size() || textures[binding.binding] == nullptr) {
+    for (const auto& binding : std::span {layout.bindings}.subspan(1)) {
+        if (binding.binding >= material.textures.size() || material.textures[binding.binding] == nullptr) {
             return vk_error(std::format("Missing material texture for binding {}", binding.binding));
         }
 
-        auto texture = GetTexture(*textures[binding.binding]);
+        auto texture = GetTexture(*material.textures[binding.binding]);
         if (!texture.has_value()) {
             return std::unexpected(texture.error());
         }
@@ -785,16 +762,22 @@ auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program,
     }
 
     auto& frame = frames_[current_frame_];
-    auto texture_set = frame.AllocateTextureSet(device_, layout, std::span {bindings}.first(count));
-    if (!texture_set.has_value()) {
-        return std::unexpected(texture_set.error());
+    auto material_set = frame.PrepareDescriptorSet(
+        device_,
+        layout,
+        as_uniform_bytes(material.uniforms),
+        std::span {bindings}.first(count)
+    );
+
+    if (!material_set.has_value()) {
+        return std::unexpected(material_set.error());
     }
 
     vk_command_bind_descriptor_set({
         .command_buffer = cmd,
         .pipeline_layout = program.pipeline_layout,
-        .descriptor_set = texture_set.value(),
-        .set_index = 2
+        .descriptor_set = material_set.value(),
+        .set_index = 1
     });
 
     return {};

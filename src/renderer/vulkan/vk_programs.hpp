@@ -49,10 +49,9 @@ struct VKProgram {
     VKProgramKey shaders;
 
     VkPipelineLayout pipeline_layout {VK_NULL_HANDLE};
-    const VKDescriptorSetLayout* texture_layout {nullptr};
+    const VKDescriptorSetLayout* material_layout {nullptr};
 
     bool uses_scene_layout {false};
-    bool uses_material_layout {false};
 };
 
 struct VKPrograms {
@@ -61,8 +60,7 @@ struct VKPrograms {
     std::deque<VKProgram> cache {};
 
     VKDescriptorSetLayout scene_layout {};
-    VKDescriptorSetLayout material_layout {};
-    std::deque<VKDescriptorSetLayout> texture_layouts {};
+    std::deque<VKDescriptorSetLayout> material_layouts {};
 
     explicit VKPrograms(const VulkanDevice& device) : device(device) {}
 
@@ -76,7 +74,7 @@ struct VKPrograms {
 
     auto GetProgram(const VKShader& vertex, const VKShader& fragment) -> VulkanResult<const VKProgram*>;
 
-    auto GetTextureLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*>;
+    auto GetMaterialLayout(std::vector<VkDescriptorSetLayoutBinding> bindings) -> VulkanResult<const VKDescriptorSetLayout*>;
 
     auto Destroy() -> void;
 

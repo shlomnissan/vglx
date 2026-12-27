@@ -51,9 +51,12 @@ struct VKFrame {
 
     auto CreateDepthAttachment(const VulkanDevice& device, VkExtent2D extent, VkFormat format, VkSampleCountFlagBits samples) -> VulkanResult<void>;
 
-    auto AllocateUniformSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const std::byte> data) -> VulkanResult<VkDescriptorSet>;
-
-    auto AllocateTextureSet(const VulkanDevice& device, const VKDescriptorSetLayout& layout, std::span<const TextureBinding> bindings) -> VulkanResult<VkDescriptorSet>;
+    auto PrepareDescriptorSet(
+        const VulkanDevice& device,
+        const VKDescriptorSetLayout& layout,
+        std::span<const std::byte> uniforms,
+        std::span<const TextureBinding> textures = {}
+    ) -> VulkanResult<VkDescriptorSet>;
 
     auto PrepareUploads() -> void;
 

@@ -32,11 +32,11 @@ layout(std140, set = 1, binding = 0) uniform ub_MaterialUniform {
 };
 
 #ifdef USE_BASE_COLOR_MAP
-    layout(set = 2, binding = 0) uniform sampler2D u_BaseColorMap;
+    layout(set = 1, binding = 1) uniform sampler2D u_BaseColorMap;
 #endif
 
 #ifdef USE_ALPHA_MAP
-    layout(set = 2, binding = 1) uniform sampler2D u_AlphaMap;
+    layout(set = 1, binding = 2) uniform sampler2D u_AlphaMap;
 #endif
 
 layout(constant_id = 0) const bool USE_ALPHA_TEST = false;

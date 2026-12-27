@@ -110,7 +110,7 @@ private:
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
 
-    auto BindTextures(VkCommandBuffer cmd, const VKProgram& program, const MaterialTextures& textures) -> VulkanResult<void>;
+    auto BindMaterial(VkCommandBuffer cmd, const VKProgram& program, const VKMaterialInfo& material) -> VulkanResult<void>;
 
     auto GetTexture(const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
