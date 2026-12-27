@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <span>
 #include <type_traits>
+#include <variant>
 
 namespace vglx {
 
@@ -52,10 +53,18 @@ struct UnlitMaterialUniforms {
     UniformMatrix3 uv_transform {Matrix3::Identity()};
 };
 
+using MaterialUniforms = std::variant<UnlitMaterialUniforms>;
+
 template <typename T>
 [[nodiscard]] auto as_uniform_bytes(const T& data) -> std::span<const std::byte> {
     static_assert(std::is_trivially_copyable_v<T>);
     return std::as_bytes(std::span {&data, 1});
+}
+
+[[nodiscard]] inline auto as_uniform_bytes(const MaterialUniforms& uniforms) -> std::span<const std::byte> {
+    return std::visit([](const auto& data) {
+        return as_uniform_bytes(data);
+    }, uniforms);
 }
 
 }

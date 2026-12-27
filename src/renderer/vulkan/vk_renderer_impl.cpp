@@ -8,14 +8,13 @@
 #include "renderer/vulkan/vk_renderer_impl.hpp"
 
 #include "vglx/geometries/geometry.hpp"
-#include "vglx/materials/unlit_material.hpp"
+#include "vglx/materials/material.hpp"
 #include "vglx/scene/fog.hpp"
 #include "vglx/scene/instanced_mesh.hpp"
 #include "vglx/textures/texture_2d.hpp"
 
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
-#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_uniforms.hpp"
 #include "utilities/logger.hpp"
 #include "utilities/assert.hpp"
@@ -29,7 +28,6 @@
 #include <optional>
 #include <span>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <glslang/Public/ShaderLang.h>
@@ -39,34 +37,6 @@
 namespace vglx {
 
 namespace {
-
-using MaterialUniforms = std::variant<UnlitMaterialUniforms>;
-
-auto get_material_uniforms(Material& material) -> std::optional<MaterialUniforms> {
-    if (material.GetType() == Material::Type::UnlitMaterial) {
-        auto& m = static_cast<UnlitMaterial&>(material);
-        return UnlitMaterialUniforms {
-            .color = m.color,
-            .opacity = m.opacity,
-            .alpha_test = m.alpha_test,
-            .transparent = m.transparent,
-            .fog = m.fog,
-            .uv_transform = UniformMatrix3 {m.uv_transform.Get()}
-        };
-    }
-
-    return std::nullopt;
-}
-
-auto get_material_texture(const Material& material, VKTextureMap texture_map) -> Texture* {
-    if (material.GetType() == Material::Type::UnlitMaterial) {
-        const auto& m = static_cast<const UnlitMaterial&>(material);
-        if (texture_map == VKTextureMap::BaseColorMap) return m.texture_map.get();
-        if (texture_map == VKTextureMap::AlphaMap) return m.alpha_map.get();
-    }
-
-    return nullptr;
-}
 
 auto get_primitive_topology(Geometry::PrimitiveType primitive) -> VkPrimitiveTopology {
     using enum Geometry::PrimitiveType;
@@ -337,8 +307,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto& frame = frames_[current_frame_];
     const auto material = renderable.GetMaterial();
     const auto material_info = get_material_info(*material);
-    const auto material_uniforms = get_material_uniforms(*material);
-    if (!material_info.has_value() || !material_uniforms.has_value()) {
+    if (!material_info.has_value()) {
         Logger::LogOnce(
             LogLevel::Error,
             "Skipped rendering {}. Unsupported material {}",
@@ -358,29 +327,17 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto instance_count = instanced_mesh != nullptr ? static_cast<uint32_t>(instanced_mesh->GetDrawCount()) : 1u;
     if (instance_count == 0) return false;
 
-    const auto use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr;
-    const auto use_alpha_map =
-        (material->transparent || material_info->constants.use_alpha_test) &&
-        get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
+    auto vertex_properties = material_info->vertex_properties;
+    vertex_properties.use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr;
+    vertex_properties.use_instancing = instanced_mesh != nullptr;
 
-    const auto use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr;
-    const auto use_vertex_uv = use_base_color_map || use_alpha_map;
+    auto fragment_properties = material_info->fragment_properties;
+    fragment_properties.use_vertex_color = vertex_properties.use_vertex_color || vertex_properties.use_instancing;
 
-    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, material_info->vertex, {
-        .use_vertex_color = use_vertex_color,
-        .use_vertex_uv = use_vertex_uv,
-        .use_instancing = instanced_mesh != nullptr
-    });
-
+    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, material_info->vertex, vertex_properties);
     if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
 
-    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, material_info->fragment, {
-        .use_vertex_color = use_vertex_color || instanced_mesh != nullptr,
-        .use_vertex_uv = use_vertex_uv,
-        .use_base_color_map = use_base_color_map,
-        .use_alpha_map = use_alpha_map
-    });
-
+    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, material_info->fragment, fragment_properties);
     if (!fragment_shader.has_value()) return std::unexpected(fragment_shader.error());
 
     auto program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
@@ -478,10 +435,9 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
-    const auto depth_bias = material->HasDepthBias();
-    vkCmdSetDepthBiasEnable(cmd, depth_bias);
-    if (depth_bias) {
-        vkCmdSetDepthBias(cmd,material->polygon_offset_units, 0.0f, material->polygon_offset_factor);
+    vkCmdSetDepthBiasEnable(cmd, state.depth_bias);
+    if (state.depth_bias) {
+        vkCmdSetDepthBias(cmd, state.depth_bias_constant_factor, 0.0f, state.depth_bias_slope_factor);
     }
 
     if (program.value()->uses_scene_layout) {
@@ -498,13 +454,9 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             .model = renderable.GetCachedWorldTransform()
         };
 
-        const auto material_bytes = std::visit([](const auto& uniforms) {
-            return as_uniform_bytes(uniforms);
-        }, *material_uniforms);
-
         auto draw_set = frame.AllocateUniformSet(device_, programs_.draw_layout, std::array {
             as_uniform_bytes(draw_uniforms),
-            material_bytes
+            as_uniform_bytes(material_info->uniforms)
         });
 
         if (!draw_set.has_value()) {
@@ -520,7 +472,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     if (program.value()->texture_layout != nullptr) {
-        auto result = BindTextures(cmd, *program.value(), *material);
+        auto result = BindTextures(cmd, *program.value(), material_info->textures);
         if (!result.has_value()) {
             return handle_texture_error(renderable, result.error());
         }
@@ -796,7 +748,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     return {.status = RenderStatus::Success};
 }
 
-auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program, const Material& material) -> VulkanResult<void> {
+auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program, const MaterialTextures& textures) -> VulkanResult<void> {
     const auto& layout = *program.texture_layout;
     auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count)> {};
     if (layout.bindings.size() > bindings.size()) {
@@ -809,7 +761,11 @@ auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program,
             return vk_error(std::format("Texture arrays are unsupported at binding {}", binding.binding));
         }
 
-        auto texture = GetTexture(material, static_cast<VKTextureMap>(binding.binding));
+        if (binding.binding >= textures.size() || textures[binding.binding] == nullptr) {
+            return vk_error(std::format("Missing material texture for binding {}", binding.binding));
+        }
+
+        auto texture = GetTexture(*textures[binding.binding]);
         if (!texture.has_value()) {
             return std::unexpected(texture.error());
         }
@@ -836,40 +792,35 @@ auto Renderer::Impl::BindTextures(VkCommandBuffer cmd, const VKProgram& program,
     return {};
 }
 
-auto Renderer::Impl::GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<VkDescriptorImageInfo> {
-    auto* texture = get_material_texture(material, texture_map);
-    if (texture == nullptr) {
-        return vk_error(std::format("Missing material texture for binding {}", std::to_underlying(texture_map)));
-    }
-
-    if (texture->Disposed()) {
+auto Renderer::Impl::GetTexture(const Texture& texture) -> VulkanResult<VkDescriptorImageInfo> {
+    if (texture.Disposed()) {
         return vk_error("Cannot use a disposed texture");
     }
 
-    if (texture->GetType() != Texture::Type::Texture2D) {
+    if (texture.GetType() != Texture::Type::Texture2D) {
         return vk_error("Material map requires a Texture2D");
     }
 
-    if (texture->format != Texture::Format::RGBA8 && texture->format != Texture::Format::SRGBA8) {
+    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
         return vk_error("Material map requires an RGBA8 texture");
     }
 
-    const auto format = texture->color_space == Texture::ColorSpace::sRGB
+    const auto format = texture.color_space == Texture::ColorSpace::sRGB
         ? VK_FORMAT_R8G8B8A8_SRGB
         : VK_FORMAT_R8G8B8A8_UNORM;
 
     auto image = images_.GetOrUploadImage({
         .frame = frames_[current_frame_],
         .format = format,
-        .source = static_cast<const Texture2D&>(*texture).image,
-        .generate_mipmaps = texture->generate_mipmaps
+        .source = static_cast<const Texture2D&>(texture).image,
+        .generate_mipmaps = texture.generate_mipmaps
     });
 
     if (!image.has_value()) {
         return std::unexpected(image.error());
     }
 
-    auto sampler = samplers_.GetOrCreateSampler(*texture);
+    auto sampler = samplers_.GetOrCreateSampler(texture);
     if (!sampler.has_value()) {
         return std::unexpected(sampler.error());
     }

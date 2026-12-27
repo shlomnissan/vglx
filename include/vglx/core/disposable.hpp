@@ -35,7 +35,7 @@ public:
         }
     }
 
-    [[nodiscard]] auto Disposed() -> bool { return disposed_; }
+    [[nodiscard]] auto Disposed() const -> bool { return disposed_; }
 
     auto OnDispose(const OnDisposeCallback& callback) {
         dispose_callbacks_.emplace_back(callback);

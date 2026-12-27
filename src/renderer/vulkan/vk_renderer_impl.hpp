@@ -16,6 +16,7 @@
 #include "renderer/vulkan/vk_frame.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 #include "renderer/vulkan/vk_images.hpp"
+#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_pipelines.hpp"
 #include "renderer/vulkan/vk_programs.hpp"
 #include "renderer/vulkan/vk_samplers.hpp"
@@ -28,12 +29,6 @@
 #include <string>
 
 namespace vglx {
-
-enum class VKTextureMap : uint32_t {
-    BaseColorMap = 0,
-    AlphaMap = 1,
-    Count
-};
 
 class Renderer::Impl {
 public:
@@ -115,9 +110,9 @@ private:
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
 
-    auto BindTextures(VkCommandBuffer cmd, const VKProgram& program, const Material& material) -> VulkanResult<void>;
+    auto BindTextures(VkCommandBuffer cmd, const VKProgram& program, const MaterialTextures& textures) -> VulkanResult<void>;
 
-    auto GetTexture(const Material& material, VKTextureMap texture_map) -> VulkanResult<VkDescriptorImageInfo>;
+    auto GetTexture(const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
     auto Destroy() -> void;
 };
