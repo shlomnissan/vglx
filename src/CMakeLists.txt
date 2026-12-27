@@ -102,6 +102,8 @@ set(VULKAN_SOURCES
     "renderer/vulkan/vk_geometry_buffers.hpp"
     "renderer/vulkan/vk_images.cpp"
     "renderer/vulkan/vk_images.hpp"
+    "renderer/vulkan/vk_materials.cpp"
+    "renderer/vulkan/vk_materials.hpp"
     "renderer/vulkan/vk_pipelines.cpp"
     "renderer/vulkan/vk_pipelines.hpp"
     "renderer/vulkan/vk_programs.cpp"

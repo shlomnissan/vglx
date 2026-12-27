@@ -15,6 +15,7 @@
 
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_uniforms.hpp"
 #include "utilities/logger.hpp"
 #include "utilities/assert.hpp"
@@ -65,66 +66,6 @@ auto get_material_texture(const Material& material, VKTextureMap texture_map) ->
     }
 
     return nullptr;
-}
-
-auto get_blend_state(Material::Blending blending) -> VulkanBlendState {
-    using enum Material::Blending;
-    switch (blending) {
-        case None: return {};
-        case Normal: return {
-            true,
-            VK_BLEND_FACTOR_SRC_ALPHA,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-            VK_BLEND_FACTOR_ONE,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-        };
-        case Additive: return {
-            true,
-            VK_BLEND_FACTOR_SRC_ALPHA,
-            VK_BLEND_FACTOR_ONE,
-            VK_BLEND_FACTOR_ONE,
-            VK_BLEND_FACTOR_ONE
-        };
-        case Subtractive: return {
-            true,
-            VK_BLEND_FACTOR_ZERO,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
-            VK_BLEND_FACTOR_ONE,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-        };
-        case Multiply: return {
-            true,
-            VK_BLEND_FACTOR_DST_COLOR,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-            VK_BLEND_FACTOR_ONE,
-            VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-        };
-    }
-    VGLX_UNREACHABLE();
-}
-
-auto get_cull_mode(Material::Side side) -> VkCullModeFlags {
-    using enum Material::Side;
-    switch (side) {
-        case Front: return VK_CULL_MODE_BACK_BIT;
-        case Back: return VK_CULL_MODE_FRONT_BIT;
-        case TwoSided: return VK_CULL_MODE_NONE;
-    }
-    VGLX_UNREACHABLE();
-}
-
-auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
-    using enum Material::Depth;
-    switch (depth) {
-        case Less: return VK_COMPARE_OP_LESS;
-        case Equal: return VK_COMPARE_OP_EQUAL;
-        case LessEqual: return VK_COMPARE_OP_LESS_OR_EQUAL;
-        case Greater: return VK_COMPARE_OP_GREATER;
-        case GreaterEqual: return VK_COMPARE_OP_GREATER_OR_EQUAL;
-        case Always: return VK_COMPARE_OP_ALWAYS;
-        case Never: return VK_COMPARE_OP_NEVER;
-    }
-    VGLX_UNREACHABLE();
 }
 
 auto get_primitive_topology(Geometry::PrimitiveType primitive) -> VkPrimitiveTopology {
@@ -395,8 +336,9 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool> {
     auto& frame = frames_[current_frame_];
     const auto material = renderable.GetMaterial();
+    const auto material_info = get_material_info(*material);
     const auto material_uniforms = get_material_uniforms(*material);
-    if (!material_uniforms.has_value()) {
+    if (!material_info.has_value() || !material_uniforms.has_value()) {
         Logger::LogOnce(
             LogLevel::Error,
             "Skipped rendering {}. Unsupported material {}",
@@ -416,14 +358,15 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     auto instance_count = instanced_mesh != nullptr ? static_cast<uint32_t>(instanced_mesh->GetDrawCount()) : 1u;
     if (instance_count == 0) return false;
 
-    const auto use_alpha_test = material->alpha_test > 0.0f;
     const auto use_base_color_map = get_material_texture(*material, VKTextureMap::BaseColorMap) != nullptr;
-    const auto use_alpha_map = (material->transparent || use_alpha_test) && get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
+    const auto use_alpha_map =
+        (material->transparent || material_info->constants.use_alpha_test) &&
+        get_material_texture(*material, VKTextureMap::AlphaMap) != nullptr;
+
     const auto use_vertex_color = geometry->GetAttribute(BufferAttribute::kColor) != nullptr;
     const auto use_vertex_uv = use_base_color_map || use_alpha_map;
 
-    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, VKShaderProperties {
-        .material = material->GetType(),
+    auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, material_info->vertex, {
         .use_vertex_color = use_vertex_color,
         .use_vertex_uv = use_vertex_uv,
         .use_instancing = instanced_mesh != nullptr
@@ -431,8 +374,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
 
-    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, VKShaderProperties {
-        .material = material->GetType(),
+    auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, material_info->fragment, {
         .use_vertex_color = use_vertex_color || instanced_mesh != nullptr,
         .use_vertex_uv = use_vertex_uv,
         .use_base_color_map = use_base_color_map,
@@ -505,10 +447,9 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         index_buffer = indices.value();
     }
 
-    const auto blending = material->transparent ? material->blending : Material::Blending::None;
-    const auto premultiply_alpha = blending == Material::Blending::Multiply || blending == Material::Blending::Subtractive;
+    const auto& state = material_info->state;
 
-    auto wireframe = material->wireframe && geometry->primitive == Geometry::PrimitiveType::Triangles;
+    auto wireframe = state.wireframe && geometry->primitive == Geometry::PrimitiveType::Triangles;
     if (wireframe && !device_.features.fill_mode_non_solid) {
         Logger::LogOnce(LogLevel::Warning, "Vulkan device does not support wireframe rendering");
         wireframe = false;
@@ -521,17 +462,14 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
             .depth_format = frame.depth_attachment.format,
             .topology = get_primitive_topology(geometry->primitive),
             .polygon_mode = wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL,
-            .cull_mode = get_cull_mode(material->side),
-            .depth_test = material->depth_test,
-            .depth_write = material->depth_test && !material->transparent,
-            .depth_compare_op = material->depth_test ? get_depth_compare_op(material->depth) : VK_COMPARE_OP_ALWAYS,
-            .blend = get_blend_state(blending),
+            .cull_mode = state.cull_mode,
+            .depth_test = state.depth_test,
+            .depth_write = state.depth_write,
+            .depth_compare_op = state.depth_compare_op,
+            .blend = state.blend,
             .sample_count = sample_count_
         },
-        .constants = {
-            .use_alpha_test = use_alpha_test,
-            .premultiply_alpha = premultiply_alpha
-        }
+        .constants = material_info->constants
     });
 
     if (!pipeline.has_value()) {

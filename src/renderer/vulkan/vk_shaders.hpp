@@ -10,7 +10,6 @@
 #include "renderer/vulkan/driver/vk_types.hpp"
 
 #include "vglx/geometries/buffer_attribute.hpp"
-#include "vglx/materials/material.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -26,8 +25,6 @@ namespace vglx {
 enum class ShaderStage { Vertex, Fragment };
 
 struct VKShaderProperties {
-    Material::Type material;
-
     bool use_vertex_color {false};
     bool use_vertex_uv {false};
     bool use_instancing {false};
@@ -38,6 +35,7 @@ struct VKShaderProperties {
 };
 
 struct VKShaderKey {
+    const char* source;
     ShaderStage stage;
     VKShaderProperties properties;
 
@@ -66,6 +64,8 @@ struct VKShader {
     std::vector<VKShaderDescriptorBinding> descriptor_bindings;
 };
 
+using ShaderResult = VulkanResult<std::reference_wrapper<const VKShader>>;
+
 struct VKShaders {
     const VulkanDevice& device;
 
@@ -79,7 +79,7 @@ struct VKShaders {
     auto operator=(const VKShaders&) -> VKShaders& = delete;
     auto operator=(VKShaders&&) -> VKShaders& = delete;
 
-    auto GetShader(ShaderStage stage, const VKShaderProperties& properties) -> VulkanResult<std::reference_wrapper<const VKShader>>;
+    auto GetShader(ShaderStage stage, std::string_view source, const VKShaderProperties& properties) -> ShaderResult;
 
     auto Destroy() -> void;
 

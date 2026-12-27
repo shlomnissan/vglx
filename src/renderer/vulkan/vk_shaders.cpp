@@ -23,9 +23,6 @@
 #include <SPIRV/GlslangToSpv.h>
 #include <spirv_reflect.h>
 
-#include "renderer/vulkan/shaders/headers/unlit_material_vert.h"
-#include "renderer/vulkan/shaders/headers/unlit_material_frag.h"
-
 namespace vglx {
 
 namespace {
@@ -38,7 +35,7 @@ struct GlslangProcess {
     }
 };
 
-auto compile_glsl_to_spirv(ShaderStage stage, const VKShaderProperties& properties, std::string_view source) -> std::expected<std::vector<uint32_t>, std::string> {
+auto compile_glsl_to_spirv(ShaderStage stage, std::string_view source, const VKShaderProperties& properties) -> std::expected<std::vector<uint32_t>, std::string> {
     if (source.empty()) {
         return std::unexpected("Failed to compile shader: source is empty");
     }
@@ -251,18 +248,14 @@ auto reflect_spirv(std::span<const uint32_t> byte_code, VKShader& shader) -> std
 
 }
 
-auto VKShaders::GetShader(ShaderStage stage, const VKShaderProperties& properties) -> VulkanResult<std::reference_wrapper<const VKShader>> {
-    auto key = VKShaderKey {stage, properties};
+auto VKShaders::GetShader(ShaderStage stage, std::string_view source, const VKShaderProperties& properties) -> ShaderResult {
+    auto key = VKShaderKey {source.data(), stage, properties};
 
     if (auto it = std::ranges::find(cache, key, &std::pair<VKShaderKey, VKShader>::first); it != cache.end()) {
         return std::cref(it->second);
     }
 
-    auto source = stage == ShaderStage::Vertex
-        ? _SHADER_unlit_material_vert
-        : _SHADER_unlit_material_frag;
-
-    auto byte_code = compile_glsl_to_spirv(stage, properties, source);
+    auto byte_code = compile_glsl_to_spirv(stage, source, properties);
     if (!byte_code.has_value()) {
         return vk_error(byte_code.error());
     }
