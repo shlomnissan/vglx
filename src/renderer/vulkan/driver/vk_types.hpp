@@ -23,7 +23,6 @@ namespace vglx {
 
 constexpr auto kVulkanTargetVersion = VK_API_VERSION_1_3;
 
-struct VKProgram;
 struct VulkanPipelineProperties;
 struct VulkanSurface;
 struct VulkanSwapchainImage;
@@ -171,6 +170,11 @@ struct VulkanParamsCreateImageView {
 struct VulkanParamsCreatePipeline {
     const VulkanDevice& device;
     const VulkanPipelineProperties& properties;
+    VkShaderModule vertex_module;
+    VkShaderModule fragment_module;
+    VkPipelineLayout pipeline_layout;
+    std::span<const VkVertexInputBindingDescription> vertex_bindings;
+    std::span<const VkVertexInputAttributeDescription> vertex_attributes;
     const VkSpecializationInfo* fragment_constants {nullptr};
     VkPipelineCache pipeline_cache {VK_NULL_HANDLE};
 };
@@ -212,7 +216,6 @@ struct VulkanParamsTransitionImageLayout {
 };
 
 struct VulkanPipelineProperties {
-    const VKProgram* program;
     VkFormat color_format {VK_FORMAT_UNDEFINED};
     VkFormat depth_format {VK_FORMAT_UNDEFINED};
     VkPrimitiveTopology topology {VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};

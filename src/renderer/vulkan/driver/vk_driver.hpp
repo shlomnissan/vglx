@@ -18,8 +18,6 @@
 
 namespace vglx {
 
-enum class ShaderStage;
-
 auto vk_acquire_next_image(const VulkanDevice& device, const VulkanSwapchain& swapchain, const VulkanFrame& frame) -> VulkanResult<std::optional<uint32_t>>;
 
 auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) -> VulkanResult<VkCommandBuffer>;

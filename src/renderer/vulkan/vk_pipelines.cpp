@@ -8,6 +8,7 @@
 #include "renderer/vulkan/vk_pipelines.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_programs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,9 +53,16 @@ auto VKPipelines::GetPipeline(const VKPipelineKey& key) -> VulkanResult<VkPipeli
         .pData = &key.constants
     };
 
+    const auto& program = *key.program;
+    const auto& vertex = *program.shaders.vertex;
     auto pipeline = vk_create_pipeline({
         .device = device,
         .properties = key.properties,
+        .vertex_module = vertex.handle,
+        .fragment_module = program.shaders.fragment->handle,
+        .pipeline_layout = program.pipeline_layout,
+        .vertex_bindings = vertex.vertex_bindings,
+        .vertex_attributes = vertex.vertex_descriptions,
         .fragment_constants = &specialization,
         .pipeline_cache = pipeline_cache
     });

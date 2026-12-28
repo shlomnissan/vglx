@@ -7,8 +7,6 @@
 
 #include "vk_driver.hpp"
 
-#include "renderer/vulkan/vk_shaders.hpp"
-
 #include <format>
 #include <utility>
 

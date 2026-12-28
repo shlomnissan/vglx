@@ -14,6 +14,8 @@
 
 namespace vglx {
 
+struct VKProgram;
+
 struct VKShaderConstants {
     VkBool32 use_alpha_test {VK_FALSE};
     VkBool32 premultiply_alpha {VK_FALSE};
@@ -22,6 +24,7 @@ struct VKShaderConstants {
 };
 
 struct VKPipelineKey {
+    const VKProgram* program;
     VulkanPipelineProperties properties;
     VKShaderConstants constants;
 

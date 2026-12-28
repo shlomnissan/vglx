@@ -412,8 +412,8 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     }
 
     auto pipeline = pipelines_.GetPipeline({
+        .program = program.value(),
         .properties = {
-            .program = program.value(),
             .color_format = swapchain_.format,
             .depth_format = frame.depth_attachment.format,
             .topology = get_primitive_topology(geometry->primitive),

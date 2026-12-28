@@ -7,40 +7,34 @@
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 
-#include "renderer/vulkan/vk_programs.hpp"
-
 #include <array>
 
 namespace vglx {
 
 auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResult<VkPipeline> {
     const auto& properties = params.properties;
-    const auto& program = *properties.program;
     auto shader_stages = std::array {
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = program.shaders.vertex->handle,
+            .module = params.vertex_module,
             .pName = "main"
         },
         VkPipelineShaderStageCreateInfo {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = program.shaders.fragment->handle,
+            .module = params.fragment_module,
             .pName = "main",
             .pSpecializationInfo = params.fragment_constants
         }
     };
 
-    const auto& vertex_input_bindings = program.shaders.vertex->vertex_bindings;
-    const auto& vertex_input_attributes = program.shaders.vertex->vertex_descriptions;
-
     auto vertex_input = VkPipelineVertexInputStateCreateInfo {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .vertexBindingDescriptionCount = static_cast<uint32_t>(vertex_input_bindings.size()),
-        .pVertexBindingDescriptions = vertex_input_bindings.data(),
-        .vertexAttributeDescriptionCount = static_cast<uint32_t>(vertex_input_attributes.size()),
-        .pVertexAttributeDescriptions = vertex_input_attributes.data()
+        .vertexBindingDescriptionCount = static_cast<uint32_t>(params.vertex_bindings.size()),
+        .pVertexBindingDescriptions = params.vertex_bindings.data(),
+        .vertexAttributeDescriptionCount = static_cast<uint32_t>(params.vertex_attributes.size()),
+        .pVertexAttributeDescriptions = params.vertex_attributes.data()
     };
 
     auto input_assembly = VkPipelineInputAssemblyStateCreateInfo {
@@ -135,7 +129,7 @@ auto vk_create_pipeline(const VulkanParamsCreatePipeline& params) -> VulkanResul
         .pDepthStencilState = &depth_stencil,
         .pColorBlendState = &color_blend,
         .pDynamicState = &dynamic_state,
-        .layout = program.pipeline_layout,
+        .layout = params.pipeline_layout,
         .renderPass = VK_NULL_HANDLE,
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
