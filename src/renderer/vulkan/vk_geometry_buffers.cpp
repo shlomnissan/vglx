@@ -39,7 +39,7 @@ auto VKGeometryBuffers::GetVertexAttributeBuffer(BufferAttribute& attribute, VKF
     }
 
     const auto data = std::as_bytes(std::span {attribute.GetData()});
-    return GetBuffer(attribute, attribute.GetVersion(), data, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, frame);
+    return GetOrUploadBuffer(attribute, attribute.GetVersion(), data, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, frame);
 }
 
 auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
@@ -66,10 +66,10 @@ auto VKGeometryBuffers::GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> Vu
         return nullptr;
     }
 
-    return GetBuffer(geometry, geometry.GetIndexVersion(), std::as_bytes(indices), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, frame);
+    return GetOrUploadBuffer(geometry, geometry.GetIndexVersion(), std::as_bytes(indices), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, frame);
 }
 
-auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
+auto VKGeometryBuffers::GetOrUploadBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>> {
     auto it = cache.find(owner.UUID());
     if (it != cache.end() && it->second.version == version) {
         frame.retained_buffers.emplace_back(it->second.buffer);
@@ -114,11 +114,12 @@ auto VKGeometryBuffers::GetBuffer(Disposable& owner, uint32_t version, std::span
         return std::unexpected(slices.error());
     }
 
+    const auto command_buffer = frame.GetUploadCommandBuffer();
+
     auto dst_offset = VkDeviceSize {0};
     for (const auto& slice : slices.value()) {
-        frame.PrepareUploads();
         vk_command_copy_buffer({
-            .command_buffer = frame.handles.upload_command_buffer,
+            .command_buffer = command_buffer,
             .src_buffer = slice.buffer,
             .dst_buffer = shared_buffer->handle,
             .src_offset = slice.offset,

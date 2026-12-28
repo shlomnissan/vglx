@@ -109,18 +109,19 @@ auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> Vulka
     }
 
     frame.retained_images.emplace_back(shared_image);
-    frame.PrepareUploads();
+
+    const auto command_buffer = frame.GetUploadCommandBuffer();
 
     vk_command_transition_image_layout({
         .image = shared_image->handle,
-        .command_buffer = frame.handles.upload_command_buffer,
+        .command_buffer = command_buffer,
         .new_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .dst_stage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
         .dst_access = VK_ACCESS_2_TRANSFER_WRITE_BIT
     });
 
     vk_command_copy_buffer_to_image({
-        .command_buffer = frame.handles.upload_command_buffer,
+        .command_buffer = command_buffer,
         .src_buffer = slice->buffer,
         .dst_image = shared_image->handle,
         .src_offset = slice->offset,
@@ -129,7 +130,7 @@ auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> Vulka
 
     if (mip_levels > 1) {
         vk_command_generate_mipmaps({
-            .command_buffer = frame.handles.upload_command_buffer,
+            .command_buffer = command_buffer,
             .image = shared_image->handle,
             .extent = extent,
             .mip_levels = mip_levels
@@ -137,7 +138,7 @@ auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> Vulka
 
         vk_command_transition_image_layout({
             .image = shared_image->handle,
-            .command_buffer = frame.handles.upload_command_buffer,
+            .command_buffer = command_buffer,
             .old_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             .new_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             .src_stage = VK_PIPELINE_STAGE_2_BLIT_BIT,
@@ -150,7 +151,7 @@ auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> Vulka
 
     vk_command_transition_image_layout({
         .image = shared_image->handle,
-        .command_buffer = frame.handles.upload_command_buffer,
+        .command_buffer = command_buffer,
         .old_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .new_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .src_stage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,

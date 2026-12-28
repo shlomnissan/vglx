@@ -48,7 +48,7 @@ struct VKGeometryBuffers {
 
     auto GetIndexBuffer(Geometry& geometry, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
 
-    auto GetBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
+    auto GetOrUploadBuffer(Disposable& owner, uint32_t version, std::span<const std::byte> data, VkBufferUsageFlags usage, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanBuffer>>;
 
     auto RegisterEviction(Disposable& disposable, const std::string& uuid) -> void;
 

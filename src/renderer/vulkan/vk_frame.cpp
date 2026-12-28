@@ -229,8 +229,8 @@ auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, c
     };
 }
 
-auto VKFrame::PrepareUploads() -> void {
-    if (has_uploads) return;
+auto VKFrame::GetUploadCommandBuffer() -> VkCommandBuffer {
+    if (has_uploads) return handles.upload_command_buffer;
 
     const auto before_uploads_barrier = VkMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -249,6 +249,30 @@ auto VKFrame::PrepareUploads() -> void {
     vkCmdPipelineBarrier2(handles.upload_command_buffer, &before_uploads_dependency);
 
     has_uploads = true;
+
+    return handles.upload_command_buffer;
+}
+
+auto VKFrame::EndUploadRecording() -> VulkanResult<void> {
+    if (has_uploads) {
+        const auto after_uploads_barrier = VkMemoryBarrier2 {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
+        };
+
+        const auto after_uploads_dependency = VkDependencyInfo {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &after_uploads_barrier
+        };
+
+        vkCmdPipelineBarrier2(handles.upload_command_buffer, &after_uploads_dependency);
+    }
+
+    return vk_command_end_recording(handles.upload_command_buffer);
 }
 
 auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {

@@ -82,7 +82,9 @@ struct VKFrame {
 
     auto GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
-    auto PrepareUploads() -> void;
+    auto GetUploadCommandBuffer() -> VkCommandBuffer;
+
+    auto EndUploadRecording() -> VulkanResult<void>;
 
     auto Reset(const VulkanDevice& device) -> VulkanResult<void>;
 

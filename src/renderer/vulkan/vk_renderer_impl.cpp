@@ -703,25 +703,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error().message);
     }
 
-    if (frames_[current_frame_].has_uploads) {
-        const auto after_uploads_barrier = VkMemoryBarrier2 {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-        };
-
-        const auto after_uploads_dependency = VkDependencyInfo {
-            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-            .memoryBarrierCount = 1,
-            .pMemoryBarriers = &after_uploads_barrier
-        };
-
-        vkCmdPipelineBarrier2(frame.upload_command_buffer, &after_uploads_dependency);
-    }
-
-    command_result = vk_command_end_recording(frame.upload_command_buffer);
+    command_result = frames_[current_frame_].EndUploadRecording();
     if (!command_result.has_value()) {
         return fail(command_result.error().message);
     }
