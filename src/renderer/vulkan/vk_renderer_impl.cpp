@@ -279,13 +279,14 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
     render_lists_.ProcessScene(scene, camera);
 
+    auto bound_sets = BoundDescriptorSets {};
     auto drawn = std::size_t {0};
     for (const auto list : {render_lists_.Opaque(), render_lists_.Transparent()}) {
         for (auto* renderable : list) {
             const auto mirrored = renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored;
             vkCmdSetFrontFace(cmd, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
 
-            auto result = RenderObject(cmd, *renderable, scene_set.value());
+            auto result = RenderObject(cmd, *renderable, scene_set.value(), bound_sets);
             if (!result.has_value()) {
                 auto error = result.error();
                 error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
@@ -301,7 +302,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
     return drawn;
 }
 
-auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool> {
+auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool> {
     auto& frame = frames_[current_frame_];
     auto material = renderable.GetMaterial();
     const auto material_info = get_material_info(*material);
@@ -457,22 +458,24 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         material_set = result.value();
     }
 
-    if (program.value()->uses_scene_layout) {
+    if (program.value()->uses_scene_layout && scene_set != bound_sets.scene) {
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
             .pipeline_layout = program.value()->pipeline_layout,
             .descriptor_set = scene_set,
             .set_index = 0
         });
+        bound_sets.scene = scene_set;
     }
 
-    if (material_set != VK_NULL_HANDLE) {
+    if (material_set != VK_NULL_HANDLE && material_set != bound_sets.material) {
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
             .pipeline_layout = program.value()->pipeline_layout,
             .descriptor_set = material_set,
             .set_index = 1
         });
+        bound_sets.material = material_set;
     }
 
     constexpr auto range = VKProgram::kModelPushConstantRange;

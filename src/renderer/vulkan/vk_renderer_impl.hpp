@@ -70,6 +70,11 @@ public:
     ~Impl();
 
 private:
+    struct BoundDescriptorSets {
+        VkDescriptorSet scene {VK_NULL_HANDLE};
+        VkDescriptorSet material {VK_NULL_HANDLE};
+    };
+
     Renderer::Parameters params_;
 
     Window::Impl* window_ {nullptr};
@@ -107,7 +112,7 @@ private:
 
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
-    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
+    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool>;
 
     auto Destroy() -> void;
 };
