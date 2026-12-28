@@ -11,22 +11,20 @@
 #include "vglx/materials/material.hpp"
 #include "vglx/scene/fog.hpp"
 #include "vglx/scene/instanced_mesh.hpp"
-#include "vglx/textures/texture_2d.hpp"
 
 #include "core/window_impl.hpp"
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_uniforms.hpp"
 #include "utilities/logger.hpp"
 #include "utilities/assert.hpp"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <exception>
 #include <format>
 #include <memory>
 #include <optional>
-#include <span>
 #include <utility>
 #include <vector>
 
@@ -269,11 +267,11 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
             : SceneUniforms::FogMode::Exponential;
     }
 
-    auto scene_set = frames_[current_frame_].PrepareDescriptorSet(
-        device_,
-        programs_.scene_layout,
-        as_uniform_bytes(scene_uniforms)
-    );
+    auto scene_set = frames_[current_frame_].GetSceneDescriptorSet({
+        .device = device_,
+        .layout = programs_.scene_layout,
+        .uniforms = scene_uniforms
+    });
 
     if (!scene_set.has_value()) {
         return std::unexpected(scene_set.error());
@@ -305,7 +303,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
 auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool> {
     auto& frame = frames_[current_frame_];
-    const auto material = renderable.GetMaterial();
+    auto material = renderable.GetMaterial();
     const auto material_info = get_material_info(*material);
     if (!material_info.has_value()) {
         Logger::LogOnce(
@@ -440,6 +438,25 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         vkCmdSetDepthBias(cmd, state.depth_bias_constant_factor, 0.0f, state.depth_bias_slope_factor);
     }
 
+    VkDescriptorSet material_set {VK_NULL_HANDLE};
+
+    if (const auto* layout = program.value()->material_layout) {
+        auto result = frame.GetMaterialDescriptorSet({
+            .device = device_,
+            .images = images_,
+            .samplers = samplers_,
+            .material = std::move(material),
+            .layout = *layout,
+            .material_info = *material_info
+        });
+
+        if (!result.has_value()) {
+            return handle_material_error(renderable, result.error());
+        }
+
+        material_set = result.value();
+    }
+
     if (program.value()->uses_scene_layout) {
         vk_command_bind_descriptor_set({
             .command_buffer = cmd,
@@ -449,11 +466,13 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
     }
 
-    if (program.value()->material_layout != nullptr) {
-        auto result = BindMaterial(cmd, *program.value(), *material_info);
-        if (!result.has_value()) {
-            return handle_material_error(renderable, result.error());
-        }
+    if (material_set != VK_NULL_HANDLE) {
+        vk_command_bind_descriptor_set({
+            .command_buffer = cmd,
+            .pipeline_layout = program.value()->pipeline_layout,
+            .descriptor_set = material_set,
+            .set_index = 1
+        });
     }
 
     constexpr auto range = VKProgram::kModelPushConstantRange;
@@ -735,92 +754,6 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     }
 
     return {.status = RenderStatus::Success};
-}
-
-auto Renderer::Impl::BindMaterial(VkCommandBuffer cmd, const VKProgram& program, const VKMaterialInfo& material) -> VulkanResult<void> {
-    const auto& layout = *program.material_layout;
-    auto bindings = std::array<VKFrame::TextureBinding, std::to_underlying(VKTextureMap::Count) - 1> {};
-    if (layout.counts.combined_image_samplers > bindings.size()) {
-        return vk_error("Material set exceeds the number of supported material maps");
-    }
-
-    auto count = std::size_t {0};
-    for (const auto& binding : std::span {layout.bindings}.subspan(1)) {
-        if (binding.binding >= material.textures.size() || material.textures[binding.binding] == nullptr) {
-            return vk_error(std::format("Missing material texture for binding {}", binding.binding));
-        }
-
-        auto texture = GetTexture(*material.textures[binding.binding]);
-        if (!texture.has_value()) {
-            return std::unexpected(texture.error());
-        }
-
-        bindings[count++] = {
-            .binding = binding.binding,
-            .image = texture.value()
-        };
-    }
-
-    auto& frame = frames_[current_frame_];
-    auto material_set = frame.PrepareDescriptorSet(
-        device_,
-        layout,
-        as_uniform_bytes(material.uniforms),
-        std::span {bindings}.first(count)
-    );
-
-    if (!material_set.has_value()) {
-        return std::unexpected(material_set.error());
-    }
-
-    vk_command_bind_descriptor_set({
-        .command_buffer = cmd,
-        .pipeline_layout = program.pipeline_layout,
-        .descriptor_set = material_set.value(),
-        .set_index = 1
-    });
-
-    return {};
-}
-
-auto Renderer::Impl::GetTexture(const Texture& texture) -> VulkanResult<VkDescriptorImageInfo> {
-    if (texture.Disposed()) {
-        return vk_error("Cannot use a disposed texture");
-    }
-
-    if (texture.GetType() != Texture::Type::Texture2D) {
-        return vk_error("Material map requires a Texture2D");
-    }
-
-    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
-        return vk_error("Material map requires an RGBA8 texture");
-    }
-
-    const auto format = texture.color_space == Texture::ColorSpace::sRGB
-        ? VK_FORMAT_R8G8B8A8_SRGB
-        : VK_FORMAT_R8G8B8A8_UNORM;
-
-    auto image = images_.GetOrUploadImage({
-        .frame = frames_[current_frame_],
-        .format = format,
-        .source = static_cast<const Texture2D&>(texture).image,
-        .generate_mipmaps = texture.generate_mipmaps
-    });
-
-    if (!image.has_value()) {
-        return std::unexpected(image.error());
-    }
-
-    auto sampler = samplers_.GetOrCreateSampler(texture);
-    if (!sampler.has_value()) {
-        return std::unexpected(sampler.error());
-    }
-
-    return VkDescriptorImageInfo {
-        .sampler = sampler.value(),
-        .imageView = image.value()->view,
-        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-    };
 }
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {

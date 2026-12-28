@@ -10,6 +10,7 @@
 #include "renderer/vulkan/driver/vk_types.hpp"
 
 #include "renderer/vulkan/vk_descriptor_pool_allocator.hpp"
+#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_staging_buffer_allocator.hpp"
 #include "renderer/vulkan/vk_uniform_buffer_allocator.hpp"
 
@@ -21,11 +22,28 @@
 
 namespace vglx {
 
+struct VKImages;
+struct VKSamplers;
+
 struct VKFrame {
+    struct SceneDescriptorSetParameters {
+        const VulkanDevice& device;
+        const VKDescriptorSetLayout& layout;
+        const SceneUniforms& uniforms;
+    };
+
+    struct MaterialDescriptorSetParameters {
+        const VulkanDevice& device;
+        VKImages& images;
+        VKSamplers& samplers;
+        std::shared_ptr<const Material> material;
+        const VKDescriptorSetLayout& layout;
+        const VKMaterialInfo& material_info;
+    };
+
     struct TextureBinding {
         uint32_t binding;
         VkDescriptorImageInfo image;
-        uint32_t array_element {0};
     };
 
     VulkanFrame handles;
@@ -35,10 +53,10 @@ struct VKFrame {
     VulkanImage depth_attachment;
 
     VKStagingBufferAllocator staging_allocator;
-
     VKDescriptorPoolAllocator descriptor_allocator;
-
     VKUniformBufferAllocator uniform_buffer_allocator;
+
+    VKMaterialSets material_sets;
 
     std::vector<std::shared_ptr<VulkanBuffer>> retained_buffers;
     std::vector<std::shared_ptr<VulkanImage>> retained_images;
@@ -51,12 +69,18 @@ struct VKFrame {
 
     auto CreateDepthAttachment(const VulkanDevice& device, VkExtent2D extent, VkFormat format, VkSampleCountFlagBits samples) -> VulkanResult<void>;
 
+    auto GetSceneDescriptorSet(const SceneDescriptorSetParameters& params) -> VulkanResult<VkDescriptorSet>;
+
+    auto GetMaterialDescriptorSet(MaterialDescriptorSetParameters params) -> VulkanResult<VkDescriptorSet>;
+
     auto PrepareDescriptorSet(
         const VulkanDevice& device,
         const VKDescriptorSetLayout& layout,
         std::span<const std::byte> uniforms,
         std::span<const TextureBinding> textures = {}
     ) -> VulkanResult<VkDescriptorSet>;
+
+    auto GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
     auto PrepareUploads() -> void;
 

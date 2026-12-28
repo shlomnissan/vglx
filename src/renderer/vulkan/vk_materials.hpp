@@ -11,17 +11,40 @@
 #include "renderer/vulkan/vk_pipelines.hpp"
 #include "renderer/vulkan/vk_shaders.hpp"
 #include "renderer/vulkan/vk_uniforms.hpp"
+#include "utilities/hash.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace vglx {
 
 class Material;
 class Texture;
+struct VKDescriptorSetLayout;
+
+struct VKMaterialSetKey {
+    std::shared_ptr<const Material> material;
+    const VKDescriptorSetLayout* layout;
+
+    auto operator==(const VKMaterialSetKey&) const -> bool = default;
+};
+
+struct VKMaterialSetKeyHash {
+    auto operator()(const VKMaterialSetKey& key) const -> std::size_t {
+        auto hash = std::size_t {0};
+        HashCombine(hash, key.material);
+        HashCombine(hash, key.layout);
+        return hash;
+    }
+};
+
+using VKMaterialSets = std::unordered_map<VKMaterialSetKey, VkDescriptorSet, VKMaterialSetKeyHash>;
 
 enum class VKTextureMap : uint32_t {
     BaseColorMap = 1,

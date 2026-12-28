@@ -16,7 +16,6 @@
 #include "renderer/vulkan/vk_frame.hpp"
 #include "renderer/vulkan/vk_geometry_buffers.hpp"
 #include "renderer/vulkan/vk_images.hpp"
-#include "renderer/vulkan/vk_materials.hpp"
 #include "renderer/vulkan/vk_pipelines.hpp"
 #include "renderer/vulkan/vk_programs.hpp"
 #include "renderer/vulkan/vk_samplers.hpp"
@@ -109,10 +108,6 @@ private:
     auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
     auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set) -> VulkanResult<bool>;
-
-    auto BindMaterial(VkCommandBuffer cmd, const VKProgram& program, const VKMaterialInfo& material) -> VulkanResult<void>;
-
-    auto GetTexture(const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
     auto Destroy() -> void;
 };

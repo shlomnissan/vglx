@@ -7,11 +7,16 @@
 
 #include "renderer/vulkan/vk_frame.hpp"
 
+#include "vglx/textures/texture_2d.hpp"
+
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "renderer/vulkan/vk_images.hpp"
 #include "renderer/vulkan/vk_materials.hpp"
+#include "renderer/vulkan/vk_samplers.hpp"
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <utility>
 
 namespace vglx {
@@ -98,6 +103,54 @@ auto VKFrame::CreateDepthAttachment(const VulkanDevice& device, VkExtent2D exten
     return {};
 }
 
+auto VKFrame::GetSceneDescriptorSet(const SceneDescriptorSetParameters& params) -> VulkanResult<VkDescriptorSet> {
+    return PrepareDescriptorSet(params.device, params.layout, as_uniform_bytes(params.uniforms));
+}
+
+auto VKFrame::GetMaterialDescriptorSet(MaterialDescriptorSetParameters params) -> VulkanResult<VkDescriptorSet> {
+    auto key = VKMaterialSetKey {std::move(params.material), &params.layout};
+    if (auto it = material_sets.find(key); it != material_sets.end()) {
+        return it->second;
+    }
+
+    const auto& layout = params.layout;
+    const auto& textures = params.material_info.textures;
+    auto bindings = std::array<TextureBinding, std::to_underlying(VKTextureMap::Count) - 1> {};
+    if (layout.counts.combined_image_samplers > bindings.size()) {
+        return vk_error("Material set exceeds the number of supported material maps");
+    }
+
+    auto count = std::size_t {0};
+    for (const auto& binding : std::span {layout.bindings}.subspan(1)) {
+        if (binding.binding >= textures.size() || textures[binding.binding] == nullptr) {
+            return vk_error(std::format("Missing material texture for binding {}", binding.binding));
+        }
+
+        auto texture = GetTextureDescriptorInfo(params.images, params.samplers, *textures[binding.binding]);
+        if (!texture.has_value()) {
+            return std::unexpected(texture.error());
+        }
+
+        bindings[count++] = {
+            .binding = binding.binding,
+            .image = texture.value()
+        };
+    }
+
+    auto material_set = PrepareDescriptorSet(
+        params.device,
+        layout,
+        as_uniform_bytes(params.material_info.uniforms),
+        std::span {bindings}.first(count)
+    );
+
+    if (material_set.has_value()) {
+        material_sets.emplace(std::move(key), material_set.value());
+    }
+
+    return material_set;
+}
+
 auto VKFrame::PrepareDescriptorSet(
     const VulkanDevice& device,
     const VKDescriptorSetLayout& layout,
@@ -148,7 +201,7 @@ auto VKFrame::PrepareDescriptorSet(
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
             .dstSet = descriptor_set.value(),
             .dstBinding = binding.binding,
-            .dstArrayElement = binding.array_element,
+            .dstArrayElement = 0,
             .descriptorCount = 1,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .pImageInfo = &binding.image
@@ -158,6 +211,46 @@ auto VKFrame::PrepareDescriptorSet(
     vk_update_descriptor_set(device, std::span {writes}.first(count));
 
     return descriptor_set;
+}
+
+auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo> {
+    if (texture.Disposed()) {
+        return vk_error("Cannot use a disposed texture");
+    }
+
+    if (texture.GetType() != Texture::Type::Texture2D) {
+        return vk_error("Material map requires a Texture2D");
+    }
+
+    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
+        return vk_error("Material map requires an RGBA8 texture");
+    }
+
+    const auto format = texture.color_space == Texture::ColorSpace::sRGB
+        ? VK_FORMAT_R8G8B8A8_SRGB
+        : VK_FORMAT_R8G8B8A8_UNORM;
+
+    auto image = images.GetOrUploadImage({
+        .frame = *this,
+        .format = format,
+        .source = static_cast<const Texture2D&>(texture).image,
+        .generate_mipmaps = texture.generate_mipmaps
+    });
+
+    if (!image.has_value()) {
+        return std::unexpected(image.error());
+    }
+
+    auto sampler = samplers.GetOrCreateSampler(texture);
+    if (!sampler.has_value()) {
+        return std::unexpected(sampler.error());
+    }
+
+    return VkDescriptorImageInfo {
+        .sampler = sampler.value(),
+        .imageView = image.value()->view,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    };
 }
 
 auto VKFrame::PrepareUploads() -> void {
@@ -190,6 +283,7 @@ auto VKFrame::Reset(const VulkanDevice& device) -> VulkanResult<void> {
     retained_images.clear();
     has_uploads = false;
 
+    material_sets.clear();
     return descriptor_allocator.Reset(device);
 }
 
@@ -198,6 +292,7 @@ auto VKFrame::Destroy(const VulkanDevice& device) -> void {
     vk_destroy_image(device, color_attachment);
     vk_destroy_image(device, depth_attachment);
 
+    material_sets.clear();
     descriptor_allocator.Destroy(device);
     staging_allocator.Destroy(device);
     uniform_buffer_allocator.Destroy(device);
