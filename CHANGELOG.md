@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Fixed
 
+- Disable C++ exceptions when building VGLX with MSVC or clang-cl
 - Correct face culling when a mesh, camera, or their parent has a mirrored transform
 - Correct glTF texture transforms when flipping the V coordinate on import
 - Honor glTF texture coordinate sets and `KHR_texture_transform.texCoord` overrides
