@@ -7,7 +7,7 @@
 
 #include "renderer/vulkan/vk_images.hpp"
 
-#include "vglx/textures/image.hpp"
+#include "vglx/textures/texture_2d.hpp"
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_frame.hpp"
@@ -25,26 +25,37 @@ constexpr auto kBytesPerPixel = 4;
 
 }
 
-auto VKImages::GetOrUploadImage(const Parameters& params) -> VulkanResult<std::shared_ptr<VulkanImage>> {
-    auto& frame = params.frame;
-    const auto& source = params.source;
+auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>> {
+    if (texture.Disposed()) {
+        return vk_error("Cannot use a disposed texture");
+    }
+
+    if (texture.GetType() != Texture::Type::Texture2D) {
+        return vk_error("Texture upload requires a Texture2D");
+    }
+
+    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
+        return vk_error("Texture upload requires an RGBA8 format");
+    }
+
+    const auto format = texture.color_space == Texture::ColorSpace::sRGB
+        ? VK_FORMAT_R8G8B8A8_SRGB
+        : VK_FORMAT_R8G8B8A8_UNORM;
+
+    const auto& source = static_cast<const Texture2D&>(texture).image;
     if (!source) return vk_error("Missing texture image");
 
     auto mip_levels = uint32_t {1u};
-    if (params.generate_mipmaps) {
+    if (texture.generate_mipmaps) {
         mip_levels = static_cast<uint32_t>(std::bit_width(std::max(source->width, source->height)));
     }
 
-    const auto key = Key {source.get(), params.format, mip_levels};
+    const auto key = Key {source.get(), format, mip_levels};
 
     auto it = cache.find(key);
     if (it != cache.end() && !it->second.source.expired()) {
         frame.retained_images.emplace_back(it->second.image);
         return it->second.image;
-    }
-
-    if (params.format != VK_FORMAT_R8G8B8A8_UNORM && params.format != VK_FORMAT_R8G8B8A8_SRGB) {
-        return vk_error("Texture upload requires an RGBA8 format");
     }
 
     const auto limit = device.device_properties.limits.maxImageDimension2D;
@@ -76,7 +87,7 @@ auto VKImages::GetOrUploadImage(const Parameters& params) -> VulkanResult<std::s
     auto image = vk_create_image({
         .device = device,
         .extent = extent,
-        .format = params.format,
+        .format = format,
         .usage = usage,
         .mip_levels = mip_levels
     });

@@ -20,14 +20,9 @@ namespace vglx {
 struct Image;
 struct VKFrame;
 
-struct VKImages {
-    struct Parameters {
-        VKFrame& frame;
-        VkFormat format;
-        const std::shared_ptr<Image>& source;
-        bool generate_mipmaps {false};
-    };
+class Texture;
 
+struct VKImages {
     struct Key {
         const Image* source;
         VkFormat format;
@@ -63,7 +58,7 @@ struct VKImages {
     auto operator=(const VKImages&) -> VKImages& = delete;
     auto operator=(VKImages&&) -> VKImages& = delete;
 
-    auto GetOrUploadImage(const Parameters& params) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+    auto GetOrUploadImage(const Texture& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
 
     auto Collect() -> void;
 

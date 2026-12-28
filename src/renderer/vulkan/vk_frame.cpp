@@ -7,8 +7,6 @@
 
 #include "renderer/vulkan/vk_frame.hpp"
 
-#include "vglx/textures/texture_2d.hpp"
-
 #include "renderer/vulkan/driver/vk_driver.hpp"
 #include "renderer/vulkan/vk_images.hpp"
 #include "renderer/vulkan/vk_materials.hpp"
@@ -214,29 +212,7 @@ auto VKFrame::PrepareDescriptorSet(
 }
 
 auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo> {
-    if (texture.Disposed()) {
-        return vk_error("Cannot use a disposed texture");
-    }
-
-    if (texture.GetType() != Texture::Type::Texture2D) {
-        return vk_error("Material map requires a Texture2D");
-    }
-
-    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
-        return vk_error("Material map requires an RGBA8 texture");
-    }
-
-    const auto format = texture.color_space == Texture::ColorSpace::sRGB
-        ? VK_FORMAT_R8G8B8A8_SRGB
-        : VK_FORMAT_R8G8B8A8_UNORM;
-
-    auto image = images.GetOrUploadImage({
-        .frame = *this,
-        .format = format,
-        .source = static_cast<const Texture2D&>(texture).image,
-        .generate_mipmaps = texture.generate_mipmaps
-    });
-
+    auto image = images.GetOrUploadImage(texture, *this);
     if (!image.has_value()) {
         return std::unexpected(image.error());
     }
