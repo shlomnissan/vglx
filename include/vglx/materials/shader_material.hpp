@@ -18,6 +18,7 @@
 #include "vglx/math/vector4.hpp"
 #include "vglx/textures/texture.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <string>
@@ -178,7 +179,7 @@ private:
     std::string vertex_shader_;
     std::string fragment_shader_;
 
-    size_t shader_material_id_;
+    std::size_t shader_material_id_ {0};
 
     std::unordered_map<
         std::string,

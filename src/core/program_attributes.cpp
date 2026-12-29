@@ -66,7 +66,7 @@ ProgramAttributes::ProgramAttributes(
         point_shadow_maps = lights.enable_point_shadow_maps;
     }
 
-    auto shader_material_id = 0;
+    std::size_t shader_material_id {0};
     if (type == Material::Type::ShaderMaterial) {
         auto m = static_cast<const ShaderMaterial*>(material);
         shader_material_id = m->shader_material_id_;

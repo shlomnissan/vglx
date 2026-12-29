@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - Correct face culling when a mesh, camera, or their parent has a mirrored transform
 - Correct glTF texture transforms when flipping the V coordinate on import
 - Honor glTF texture coordinate sets and `KHR_texture_transform.texCoord` overrides
+- Reuse OpenGL programs across shader material instances with identical shader sources
 
 ## [0.5.0] - 2026-12-11
 
