@@ -116,20 +116,8 @@ auto get_viewport(const VulkanDevice& device, VkExtent2D extent, const std::opti
     return viewport;
 }
 
-auto handle_material_error(const Renderable& renderable, const VulkanError& error) -> VulkanResult<bool> {
-    const auto out_of_memory = error.result == VK_ERROR_OUT_OF_HOST_MEMORY || error.result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
-    if (error.result.has_value() && !out_of_memory) {
-        return std::unexpected(error);
-    }
-
-    Logger::LogOnce(
-        out_of_memory ? LogLevel::Warning : LogLevel::Error,
-        "Skipped rendering {}. {}",
-        renderable.DisplayName(),
-        error.message
-    );
-
-    return false;
+auto is_out_of_memory(std::optional<VkResult> result) -> bool {
+    return result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 
 }
@@ -196,9 +184,7 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     result = pipelines_.Initialize();
     if (!result.has_value()) {
         const auto& error = result.error();
-        if (error.result != VK_ERROR_OUT_OF_HOST_MEMORY && error.result != VK_ERROR_OUT_OF_DEVICE_MEMORY) {
-            return fail(error.message);
-        }
+        if (!is_out_of_memory(error.result)) return fail(error.message);
         Logger::Log(LogLevel::Warning, "{}. Continuing without a pipeline cache", error.message);
     }
 
@@ -289,6 +275,11 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
             auto result = RenderObject(cmd, *renderable, scene_set.value(), bound_sets);
             if (!result.has_value()) {
                 auto error = result.error();
+                if (is_out_of_memory(error.result)) {
+                    Logger::LogOnce(LogLevel::Warning, "Skipped rendering {}. {}", renderable->DisplayName(), error.message);
+                    continue;
+                }
+
                 error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
                 return std::unexpected(std::move(error));
             }
@@ -303,6 +294,13 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 }
 
 auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool> {
+    const auto handle_resource_error = [&](const VulkanError& error) -> VulkanResult<bool> {
+        if (error.result.has_value()) return std::unexpected(error);
+
+        Logger::LogOnce(LogLevel::Error, "Skipped rendering {}. {}", renderable.DisplayName(), error.message);
+        return false;
+    };
+
     auto& frame = frames_[current_frame_];
     auto material = renderable.GetMaterial();
     const auto material_info = get_material_info(*material);
@@ -334,13 +332,13 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     fragment_properties.use_vertex_color = vertex_properties.use_vertex_color || vertex_properties.use_instancing;
 
     auto vertex_shader = shaders_.GetShader(ShaderStage::Vertex, material_info->vertex, vertex_properties);
-    if (!vertex_shader.has_value()) return std::unexpected(vertex_shader.error());
+    if (!vertex_shader.has_value()) return handle_resource_error(vertex_shader.error());
 
     auto fragment_shader = shaders_.GetShader(ShaderStage::Fragment, material_info->fragment, fragment_properties);
-    if (!fragment_shader.has_value()) return std::unexpected(fragment_shader.error());
+    if (!fragment_shader.has_value()) return handle_resource_error(fragment_shader.error());
 
     auto program = programs_.GetProgram(vertex_shader->get(), fragment_shader->get());
-    if (!program.has_value()) return std::unexpected(program.error());
+    if (!program.has_value()) return handle_resource_error(program.error());
 
     const auto& vertex = vertex_shader->get();
     const auto& attrs = vertex.vertex_attributes;
@@ -452,7 +450,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         });
 
         if (!result.has_value()) {
-            return handle_material_error(renderable, result.error());
+            return handle_resource_error(result.error());
         }
 
         material_set = result.value();
@@ -503,26 +501,34 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 }
 
 auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
-    if (fatal_error_) {
-        return {.status = RenderStatus::Fatal, .message = *fatal_error_};
-    }
-
-    if (window_ == nullptr) {
-        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan renderer is not initialized"};
-    }
-
-    if (target != nullptr) {
-        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan renderer doesn't support render targets yet"};
-    }
-
-    if (scene == nullptr || camera == nullptr) {
-        return {.status = RenderStatus::InvalidRequest, .message = "Vulkan rendering requires a scene and camera"};
-    }
-
     const auto fail = [this](std::string message) -> RenderResult {
         fatal_error_ = std::move(message);
         return {.status = RenderStatus::Fatal, .message = *fatal_error_};
     };
+
+    const auto invalid = [this](std::string message) -> RenderResult {
+        return {.status = RenderStatus::InvalidRequest, .message = std::move(message)};
+    };
+
+    const auto skip = [](std::string message) -> RenderResult {
+        return {.status = RenderStatus::Skipped, .message = std::move(message)};
+    };
+
+    if (fatal_error_) {
+        return fail(*fatal_error_);
+    }
+
+    if (window_ == nullptr) {
+        return invalid("Vulkan renderer is not initialized");
+    }
+
+    if (target != nullptr) {
+        return invalid("Vulkan renderer doesn't support render targets yet");
+    }
+
+    if (scene == nullptr || camera == nullptr) {
+        return invalid("Vulkan rendering requires a scene and camera");
+    }
 
     const auto framebuffer_extent = VkExtent2D {
         static_cast<uint32_t>(window_->framebuffer_width),
@@ -530,7 +536,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     };
 
     if (framebuffer_extent.width == 0 || framebuffer_extent.height == 0) {
-        return {.status = RenderStatus::Skipped, .message = "Framebuffer has zero extent"};
+        return skip("Framebuffer has zero extent");
     }
 
     if (framebuffer_extent.width != swapchain_requested_extent_.width ||
@@ -542,7 +548,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto result = vkWaitForFences(device_.handle, 1, &frame.in_flight, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
-        return fail(std::format("Failed to wait for frame in-flight: {}", string_VkResult(result)));
+        const auto message = std::format("Failed to wait for frame in-flight: {}", string_VkResult(result));
+        return is_out_of_memory(result) ? skip(message) : fail(message);
     }
 
     if (auto result = frames_[current_frame_].Reset(device_); !result.has_value()) {
@@ -582,7 +589,8 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
     if (!next_image.has_value()) {
-        return fail(next_image.error().message);
+        const auto& error = next_image.error();
+        return is_out_of_memory(error.result) ? skip(error.message) : fail(error.message);
     }
 
     if (!next_image.value().has_value()) {
@@ -681,7 +689,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     vkCmdSetScissor(command_buffer, 0, 1, &rendering_info.renderArea);
 
     const auto drawn = RenderScene(command_buffer, scene, camera);
-    if (!drawn.has_value()) {
+    if (!drawn.has_value() && !is_out_of_memory(drawn.error().result)) {
         return fail(drawn.error().message);
     }
 
@@ -719,7 +727,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return fail(command_result.error().message);
     }
 
-    rendered_objects_per_frame_ = drawn.value();
+    rendered_objects_per_frame_ = drawn.value_or(0);
 
     auto presentation_result = vk_present(device_, swapchain_, *next_image.value());
     if (!presentation_result.has_value()) {
@@ -736,6 +744,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
                 ? "Swapchain is suboptimal, recreation scheduled"
                 : "Swapchain is out of date, recreation scheduled"
         };
+    }
+
+    if (!drawn.has_value()) {
+        return skip(drawn.error().message);
     }
 
     return {.status = RenderStatus::Success};

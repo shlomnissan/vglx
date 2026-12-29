@@ -87,11 +87,6 @@ auto VKGeometryBuffers::GetOrUploadBuffer(Disposable& owner, uint32_t version, s
         });
 
         if (!buffer.has_value()) {
-            if (buffer.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || buffer.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
-                Logger::LogOnce(LogLevel::Warning, "Skipped buffer upload for {}. {}", owner.DisplayName(), buffer.error().message);
-                return nullptr;
-            }
-
             return std::unexpected(buffer.error());
         }
 
@@ -106,11 +101,6 @@ auto VKGeometryBuffers::GetOrUploadBuffer(Disposable& owner, uint32_t version, s
 
     auto slices = frame.staging_allocator.Write(device, data, 1);
     if (!slices.has_value()) {
-        if (slices.error().result == VK_ERROR_OUT_OF_HOST_MEMORY || slices.error().result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
-            Logger::LogOnce(LogLevel::Warning, "Skipped buffer upload for {}. {}", owner.DisplayName(), slices.error().message);
-            return nullptr;
-        }
-
         return std::unexpected(slices.error());
     }
 

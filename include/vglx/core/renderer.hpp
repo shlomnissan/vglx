@@ -75,7 +75,7 @@ public:
     /// @brief Possible outcomes of a call to @ref Render.
     enum class RenderStatus {
         Success, ///< Frame submitted successfully.
-        Skipped, ///< No frame submitted; rendering may continue on a later call.
+        Skipped, ///< Scene drawing was skipped. A cleared frame may have been presented. Rendering may continue.
         Recovering, ///< Renderer recovery is pending; continue calling Render.
         InvalidRequest, ///< Correct the request or initialize the renderer before retrying.
         Fatal ///< This renderer instance cannot continue rendering.
