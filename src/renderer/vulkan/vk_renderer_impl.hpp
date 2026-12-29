@@ -110,9 +110,9 @@ private:
 
     auto CreateFrameAttachments() -> VulkanResult<void>;
 
-    auto RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
+    auto RenderScene(VkCommandBuffer command_buffer, Scene* scene, Camera* camera) -> VulkanResult<std::size_t>;
 
-    auto RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool>;
+    auto RenderObject(VkCommandBuffer command_buffer, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool>;
 
     auto Destroy() -> void;
 };

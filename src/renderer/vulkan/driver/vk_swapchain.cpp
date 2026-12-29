@@ -6,19 +6,41 @@
 */
 
 #include "renderer/vulkan/driver/vk_driver.hpp"
+#include "utilities/logger.hpp"
 
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <span>
 #include <utility>
+
+#include <vulkan/vk_enum_string_helper.h>
 
 namespace vglx {
 
 namespace {
 
-constexpr auto kPreferredFormat = VK_FORMAT_B8G8R8A8_SRGB;
-constexpr auto kPreferredColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 constexpr auto kPreferredCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+
+auto select_surface_format(std::span<const VkSurfaceFormatKHR> formats) -> VkSurfaceFormatKHR {
+    for (const auto preferred : {VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R8G8B8A8_SRGB}) {
+        for (const auto& format : formats) {
+            if (format.format == preferred && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+                return format;
+            }
+        }
+    }
+
+    const auto fallback = formats.front();
+    Logger::LogOnce(
+        LogLevel::Warning,
+        "No preferred sRGB swapchain format available. Using {} with {}",
+        string_VkFormat(fallback.format),
+        string_VkColorSpaceKHR(fallback.colorSpace)
+    );
+
+    return fallback;
+}
 
 }
 
@@ -45,14 +67,6 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanRes
 
     if (properties.formats.empty() || properties.present_modes.empty()) {
         return vk_error("No surface formats or present modes available for swapchain creation");
-    }
-
-    auto selected_format = properties.formats.front();
-    for (const auto& format : properties.formats) {
-        if (format.format == kPreferredFormat && format.colorSpace == kPreferredColorSpace) {
-            selected_format = format;
-            break;
-        }
     }
 
     auto selected_present_mode = VK_PRESENT_MODE_FIFO_KHR;
@@ -107,6 +121,7 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanRes
         return vk_error("No supported composite alpha mode for swapchain creation");
     }
 
+    const auto selected_format = select_surface_format(properties.formats);
     auto create_info = VkSwapchainCreateInfoKHR {
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = params.surface.handle,
