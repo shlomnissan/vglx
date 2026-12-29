@@ -21,8 +21,8 @@ auto make_perspective_proj(const PerspectiveCamera::Parameters& params) {
     const auto z_scale = -(params.far + params.near) / depth_range;
     const auto z_offset = -(2.0f * params.far * params.near) / depth_range;
 #else
-    const auto z_scale = -params.far / depth_range;
-    const auto z_offset = -(params.far * params.near) / depth_range;
+    const auto z_scale = params.near / depth_range;
+    const auto z_offset = params.far * z_scale;
 #endif
 
     auto mat = Matrix4 {0.0f};

@@ -43,10 +43,11 @@ protected:
         const auto far_clip = camera.projection_matrix * vglx::Vector4 {0.0f, 0.0f, -far, 1.0f};
 #ifdef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
         EXPECT_NEAR(near_clip.z / near_clip.w, -1.0f, 1e-6f);
-#else
-        EXPECT_NEAR(near_clip.z / near_clip.w, 0.0f, 1e-6f);
-#endif
         EXPECT_NEAR(far_clip.z / far_clip.w, 1.0f, 1e-6f);
+#else
+        EXPECT_NEAR(near_clip.z / near_clip.w, 1.0f, 1e-6f);
+        EXPECT_NEAR(far_clip.z / far_clip.w, 0.0f, 1e-6f);
+#endif
 
         const auto frustum = camera.GetFrustum();
         EXPECT_FALSE(frustum.ContainsPoint({0.0f, 0.0f, -near + 0.01f}));
@@ -68,6 +69,31 @@ TEST_F(FrustumTest, PerspectiveCameraDepth) {
     camera.Resize(800, 600);
     CheckCameraDepth(camera, 0.5f, 20.0f);
 }
+
+#ifndef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
+TEST_F(FrustumTest, PerspectiveCameraDistinguishesDistantDepths) {
+    const auto camera = vglx::PerspectiveCamera {{.near = 0.1f, .far = 1'000'000.0f}};
+    const auto& projection = camera.projection_matrix;
+    const auto closer = projection * vglx::Vector4 {0.0f, 0.0f, -900'000.0f, 1.0f};
+    const auto farther = projection * vglx::Vector4 {0.0f, 0.0f, -900'001.0f, 1.0f};
+
+    EXPECT_GT(closer.z / closer.w, farther.z / farther.w);
+    EXPECT_GT(farther.z / farther.w, 0.0f);
+}
+
+TEST_F(FrustumTest, OrthographicCameraKeepsSphereInsideNearPlaneWithDistantFarPlane) {
+    auto camera = vglx::OrthographicCamera {{.near = 0.1f, .far = 1'000'000.0f}};
+
+    for (const float camera_z : {0.0f, 5.0f}) {
+        camera.transform.SetPosition({0.0f, 0.0f, camera_z});
+        camera.UpdateViewMatrix();
+        const auto frustum = camera.GetFrustum();
+
+        EXPECT_TRUE(frustum.IntersectsWithSphere({{0.0f, 0.0f, camera_z - 0.11f}, 0.002f}));
+        EXPECT_FALSE(frustum.IntersectsWithSphere({{0.0f, 0.0f, camera_z + 1.0f}, 0.002f}));
+    }
+}
+#endif
 
 TEST_F(FrustumTest, OrthographicCameraDepth) {
     auto camera = vglx::OrthographicCamera {{.near = 1.0f, .far = 100.0f}};

@@ -72,11 +72,11 @@ auto get_depth_compare_op(Material::Depth depth) -> VkCompareOp {
     using enum Material::Depth;
 
     switch (depth) {
-        case Less: return VK_COMPARE_OP_LESS;
+        case Less: return VK_COMPARE_OP_GREATER;
         case Equal: return VK_COMPARE_OP_EQUAL;
-        case LessEqual: return VK_COMPARE_OP_LESS_OR_EQUAL;
-        case Greater: return VK_COMPARE_OP_GREATER;
-        case GreaterEqual: return VK_COMPARE_OP_GREATER_OR_EQUAL;
+        case LessEqual: return VK_COMPARE_OP_GREATER_OR_EQUAL;
+        case Greater: return VK_COMPARE_OP_LESS;
+        case GreaterEqual: return VK_COMPARE_OP_LESS_OR_EQUAL;
         case Always: return VK_COMPARE_OP_ALWAYS;
         case Never: return VK_COMPARE_OP_NEVER;
     }
@@ -89,8 +89,8 @@ auto get_material_state(const Material& material, Material::Blending blending) -
         .blend = get_blend_state(blending),
         .cull_mode = get_cull_mode(material.side),
         .depth_compare_op = material.depth_test ? get_depth_compare_op(material.depth) : VK_COMPARE_OP_ALWAYS,
-        .depth_bias_constant_factor = material.polygon_offset_units,
-        .depth_bias_slope_factor = material.polygon_offset_factor,
+        .depth_bias_constant_factor = -material.polygon_offset_units,
+        .depth_bias_slope_factor = -material.polygon_offset_factor,
         .depth_bias = material.HasDepthBias(),
         .depth_test = material.depth_test,
         .depth_write = material.depth_test && !material.transparent,

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 namespace vglx {
 
@@ -100,6 +101,16 @@ public:
             view_proj(3, 1) - view_proj(2, 1),
             view_proj(3, 2) - view_proj(2, 2)
         }, view_proj(3, 3) - view_proj(2, 3)};
+
+#ifndef VGLX_DEPTH_NEGATIVE_ONE_TO_ONE
+        const auto is_orthographic =
+            view_proj(3, 0) == 0.0f && view_proj(3, 1) == 0.0f &&
+            view_proj(3, 2) == 0.0f && view_proj(3, 3) > 0.0f;
+
+        if (is_orthographic) {
+            planes_[5].distance += view_proj(3, 3) * std::numeric_limits<float>::epsilon();
+        }
+#endif
 
         for (auto& p : planes_) p.Normalize();
     }

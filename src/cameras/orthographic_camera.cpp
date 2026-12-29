@@ -18,8 +18,8 @@ auto make_orthographic_proj(const OrthographicCamera::Parameters& params) {
     const auto z_scale = -2.0f / depth_range;
     const auto z_offset = -(params.far + params.near) / depth_range;
 #else
-    const auto z_scale = -1.0f / depth_range;
-    const auto z_offset = -params.near / depth_range;
+    const auto z_scale = 1.0f / depth_range;
+    const auto z_offset = params.far / depth_range;
 #endif
 
     auto mat = Matrix4 {0.0f};

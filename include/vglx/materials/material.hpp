@@ -65,11 +65,11 @@ public:
      * @brief Enumerates depth comparison functions used for depth testing.
      */
     enum class Depth {
-        Less, ///< Passes if the fragment depth is less than the stored depth.
+        Less, ///< Passes if the fragment is closer to the camera.
         Equal, ///< Passes if the fragment depth is equal to the stored depth.
-        LessEqual, ///< Passes if the fragment depth is less than or equal to the stored depth.
-        Greater, ///< Passes if the fragment depth is greater than the stored depth.
-        GreaterEqual, ///< Passes if the fragment depth is greater than or equal to the stored depth.
+        LessEqual, ///< Passes if the fragment is closer or at the same depth.
+        Greater, ///< Passes if the fragment is farther from the camera.
+        GreaterEqual, ///< Passes if the fragment is farther or at the same depth.
         Always, ///< Always passes regardless of depth value.
         Never ///< Never passes regardless of depth value.
     };
