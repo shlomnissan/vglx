@@ -194,6 +194,8 @@ auto vk_create_swapchain(const VulkanParamsCreateSwapchain& params) -> VulkanRes
         }
 
         image.view = image_view.value();
+        vk_set_debug_name(device, VK_OBJECT_TYPE_IMAGE, image.handle, "Swapchain[{}]", i);
+        vk_set_debug_name(device, VK_OBJECT_TYPE_IMAGE_VIEW, image.view, "Swapchain[{}] View", i);
     }
 
     return swapchain;

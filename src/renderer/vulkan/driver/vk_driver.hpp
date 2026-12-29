@@ -11,10 +11,12 @@
 
 #include <cstdint>
 #include <expected>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace vglx {
 
@@ -24,6 +26,8 @@ auto vk_allocate_command_buffer(const VulkanDevice& device, VkCommandPool pool) 
 
 auto vk_allocate_descriptor_set(const VulkanParamsAllocateDescriptorSet& params) -> VulkanResult<VkDescriptorSet>;
 
+auto vk_command_begin_debug_label(VkCommandBuffer command_buffer, const char* name) -> void;
+
 auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags = {}) -> VulkanResult<void>;
 
 auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params) -> void;
@@ -31,6 +35,8 @@ auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params)
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
 auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params) -> void;
+
+auto vk_command_end_debug_label(VkCommandBuffer command_buffer) -> void;
 
 auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<void>;
 
@@ -123,6 +129,20 @@ auto vk_present(const VulkanDevice& device, const VulkanSwapchain& swapchain, ui
 auto vk_reset_descriptor_pool(const VulkanDevice& device, VkDescriptorPool descriptor_pool) -> VulkanResult<void>;
 
 auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface) -> VulkanResult<VulkanSurfaceProperties>;
+
+template <typename Handle, typename... Args>
+auto vk_set_debug_name(const VulkanDevice& device, VkObjectType type, Handle handle, std::format_string<Args...> format, Args&&... args) -> void {
+    if (vkSetDebugUtilsObjectNameEXT == nullptr || handle == VK_NULL_HANDLE) return;
+
+    const auto name = std::format(format, std::forward<Args>(args)...);
+    const auto info = VkDebugUtilsObjectNameInfoEXT {
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        .objectType = type,
+        .objectHandle = reinterpret_cast<uint64_t>(handle),
+        .pObjectName = name.c_str()
+    };
+    vkSetDebugUtilsObjectNameEXT(device.handle, &info);
+}
 
 auto vk_update_descriptor_set(const VulkanDevice& device, std::span<const VkWriteDescriptorSet> writes) -> void;
 

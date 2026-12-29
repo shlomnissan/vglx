@@ -168,9 +168,13 @@ auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std
     swapchain_ = std::move(*swapchain.value());
     swapchain_requested_extent_ = framebuffer_extent;
 
-    for (auto& frame : frames_) {
+    for (std::size_t i = 0; i < frames_.size(); ++i) {
+        auto& frame = frames_[i];
         auto result = frame.Initialize(device_);
         if (!result.has_value()) return fail(result.error().message);
+
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_COMMAND_BUFFER, frame.handles.draw_command_buffer, "Frame[{}] Draw", i);
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_COMMAND_BUFFER, frame.handles.upload_command_buffer, "Frame[{}] Upload", i);
     }
 
     auto result = CreateFrameAttachments();
@@ -219,12 +223,18 @@ auto Renderer::Impl::CreateFrameAttachments() -> VulkanResult<void> {
         }
     }
 
-    for (auto& frame : frames_) {
+    for (std::size_t i = 0; i < frames_.size(); ++i) {
+        auto& frame = frames_[i];
         auto result = frame.CreateColorAttachment(device_, swapchain_.extent, swapchain_.format, samples);
         if (!result.has_value()) return result;
 
         result = frame.CreateDepthAttachment(device_, swapchain_.extent, depth_format.value(), samples);
         if (!result.has_value()) return result;
+
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_IMAGE, frame.depth_attachment.handle, "Frame[{}] Depth", i);
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_IMAGE_VIEW, frame.depth_attachment.view, "Frame[{}] Depth View", i);
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_IMAGE, frame.color_attachment.handle, "Frame[{}] MSAA Color", i);
+        vk_set_debug_name(device_, VK_OBJECT_TYPE_IMAGE_VIEW, frame.color_attachment.view, "Frame[{}] MSAA Color View", i);
     }
 
     sample_count_ = samples;
@@ -233,7 +243,7 @@ auto Renderer::Impl::CreateFrameAttachments() -> VulkanResult<void> {
     return {};
 }
 
-auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* camera) -> VulkanResult<std::size_t> {
+auto Renderer::Impl::RenderScene(VkCommandBuffer command_buffer, Scene* scene, Camera* camera) -> VulkanResult<std::size_t> {
     scene->UpdateTransformHierarchy();
     camera->UpdateViewMatrix();
 
@@ -267,12 +277,18 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
 
     auto bound_sets = BoundDescriptorSets {};
     auto drawn = std::size_t {0};
-    for (const auto list : {render_lists_.Opaque(), render_lists_.Transparent()}) {
+    for (const auto& [name, list] : {
+        std::pair {"Opaque", render_lists_.Opaque()},
+        std::pair {"Transparent", render_lists_.Transparent()}
+    }) {
+        if (list.empty()) continue;
+
+        vk_command_begin_debug_label(command_buffer, name);
         for (auto* renderable : list) {
             const auto mirrored = renderable->IsCachedWorldTransformMirrored() != camera->view_mirrored;
-            vkCmdSetFrontFace(cmd, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+            vkCmdSetFrontFace(command_buffer, mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
 
-            auto result = RenderObject(cmd, *renderable, scene_set.value(), bound_sets);
+            auto result = RenderObject(command_buffer, *renderable, scene_set.value(), bound_sets);
             if (!result.has_value()) {
                 auto error = result.error();
                 if (is_out_of_memory(error.result)) {
@@ -281,6 +297,7 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
                 }
 
                 error.message = std::format("Failed to render {}: {}", renderable->DisplayName(), error.message);
+                vk_command_end_debug_label(command_buffer);
                 return std::unexpected(std::move(error));
             }
 
@@ -288,12 +305,13 @@ auto Renderer::Impl::RenderScene(VkCommandBuffer cmd, Scene* scene, Camera* came
                 ++drawn;
             }
         }
+        vk_command_end_debug_label(command_buffer);
     }
 
     return drawn;
 }
 
-auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool> {
+auto Renderer::Impl::RenderObject(VkCommandBuffer command_buffer, const Renderable& renderable, VkDescriptorSet scene_set, BoundDescriptorSets& bound_sets) -> VulkanResult<bool> {
     const auto handle_resource_error = [&](const VulkanError& error) -> VulkanResult<bool> {
         if (error.result.has_value()) return std::unexpected(error);
 
@@ -430,11 +448,11 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
         return std::unexpected(pipeline.error());
     }
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+    vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
 
-    vkCmdSetDepthBiasEnable(cmd, state.depth_bias);
+    vkCmdSetDepthBiasEnable(command_buffer, state.depth_bias);
     if (state.depth_bias) {
-        vkCmdSetDepthBias(cmd, state.depth_bias_constant_factor, 0.0f, state.depth_bias_slope_factor);
+        vkCmdSetDepthBias(command_buffer, state.depth_bias_constant_factor, 0.0f, state.depth_bias_slope_factor);
     }
 
     VkDescriptorSet material_set {VK_NULL_HANDLE};
@@ -458,7 +476,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     if (program.value()->uses_scene_layout && scene_set != bound_sets.scene) {
         vk_command_bind_descriptor_set({
-            .command_buffer = cmd,
+            .command_buffer = command_buffer,
             .pipeline_layout = program.value()->pipeline_layout,
             .descriptor_set = scene_set,
             .set_index = 0
@@ -468,7 +486,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
 
     if (material_set != VK_NULL_HANDLE && material_set != bound_sets.material) {
         vk_command_bind_descriptor_set({
-            .command_buffer = cmd,
+            .command_buffer = command_buffer,
             .pipeline_layout = program.value()->pipeline_layout,
             .descriptor_set = material_set,
             .set_index = 1
@@ -479,7 +497,7 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     constexpr auto range = VKProgram::kModelPushConstantRange;
 
     vkCmdPushConstants(
-        cmd,
+        command_buffer,
         program.value()->pipeline_layout,
         range.stageFlags,
         range.offset,
@@ -488,13 +506,13 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer cmd, const Renderable& rendera
     );
 
     const auto offsets = std::vector<VkDeviceSize>(attrs.size());
-    vkCmdBindVertexBuffers(cmd, 0, buffers.size(), buffers.data(), offsets.data());
+    vkCmdBindVertexBuffers(command_buffer, 0, buffers.size(), buffers.data(), offsets.data());
 
     if (index_buffer != nullptr) {
-        vkCmdBindIndexBuffer(cmd, index_buffer->handle, 0, VK_INDEX_TYPE_UINT32);
-        vkCmdDrawIndexed(cmd, static_cast<uint32_t>(index_count), instance_count, 0, 0, 0);
+        vkCmdBindIndexBuffer(command_buffer, index_buffer->handle, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(command_buffer, static_cast<uint32_t>(index_count), instance_count, 0, 0, 0);
     } else {
-        vkCmdDraw(cmd, geometry->VertexCount(), instance_count, 0, 0);
+        vkCmdDraw(command_buffer, geometry->VertexCount(), instance_count, 0, 0);
     }
 
     return true;
@@ -683,17 +701,19 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         .pDepthAttachment = &depth_attachment
     };
 
+    vk_command_begin_debug_label(command_buffer, "Scene");
     vkCmdBeginRendering(command_buffer, &rendering_info);
 
     vkCmdSetViewport(command_buffer, 0, 1, &viewport.value());
     vkCmdSetScissor(command_buffer, 0, 1, &rendering_info.renderArea);
 
     const auto drawn = RenderScene(command_buffer, scene, camera);
+    vkCmdEndRendering(command_buffer);
+    vk_command_end_debug_label(command_buffer);
+
     if (!drawn.has_value() && !is_out_of_memory(drawn.error().result)) {
         return fail(drawn.error().message);
     }
-
-    vkCmdEndRendering(command_buffer);
 
     vk_command_transition_image_layout({
         .image = image.handle,

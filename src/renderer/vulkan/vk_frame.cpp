@@ -232,6 +232,8 @@ auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, c
 auto VKFrame::GetUploadCommandBuffer() -> VkCommandBuffer {
     if (has_uploads) return handles.upload_command_buffer;
 
+    vk_command_begin_debug_label(handles.upload_command_buffer, "Uploads");
+
     const auto before_uploads_barrier = VkMemoryBarrier2 {
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -270,6 +272,7 @@ auto VKFrame::EndUploadRecording() -> VulkanResult<void> {
         };
 
         vkCmdPipelineBarrier2(handles.upload_command_buffer, &after_uploads_dependency);
+        vk_command_end_debug_label(handles.upload_command_buffer);
     }
 
     return vk_command_end_recording(handles.upload_command_buffer);

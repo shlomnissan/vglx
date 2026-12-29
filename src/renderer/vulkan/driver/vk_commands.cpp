@@ -77,6 +77,21 @@ auto vk_command_submit_frame(const VulkanDevice& device, const VulkanFrame& fram
     return {};
 }
 
+auto vk_command_begin_debug_label(VkCommandBuffer command_buffer, const char* name) -> void {
+    if (vkCmdBeginDebugUtilsLabelEXT == nullptr || vkCmdEndDebugUtilsLabelEXT == nullptr) return;
+
+    const auto label = VkDebugUtilsLabelEXT {
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+        .pLabelName = name
+    };
+    vkCmdBeginDebugUtilsLabelEXT(command_buffer, &label);
+}
+
+auto vk_command_end_debug_label(VkCommandBuffer command_buffer) -> void {
+    if (vkCmdBeginDebugUtilsLabelEXT == nullptr || vkCmdEndDebugUtilsLabelEXT == nullptr) return;
+    vkCmdEndDebugUtilsLabelEXT(command_buffer);
+}
+
 auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferUsageFlags flags) -> VulkanResult<void> {
     auto begin_info = VkCommandBufferBeginInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
