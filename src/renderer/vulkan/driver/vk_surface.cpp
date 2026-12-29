@@ -21,36 +21,44 @@ auto vk_query_surface_properties(VkPhysicalDevice adapter, VkSurfaceKHR surface)
     }
 
     auto format_count = uint32_t {0};
-    result = vkGetPhysicalDeviceSurfaceFormatsKHR(adapter, surface, &format_count, nullptr);
-    if (result != VK_SUCCESS) {
-        return vk_error(result, "Failed to count surface formats");
-    }
 
-    if (format_count > 0) {
-        properties.formats.resize(format_count);
-        result = vkGetPhysicalDeviceSurfaceFormatsKHR(adapter, surface, &format_count, properties.formats.data());
+    do {
+        result = vkGetPhysicalDeviceSurfaceFormatsKHR(adapter, surface, &format_count, nullptr);
         if (result != VK_SUCCESS) {
-            return vk_error(result, "Failed to get surface formats");
+            return vk_error(result, "Failed to count surface formats");
         }
 
         properties.formats.resize(format_count);
+        if (format_count == 0) break;
+
+        result = vkGetPhysicalDeviceSurfaceFormatsKHR(adapter, surface, &format_count, properties.formats.data());
+    } while (result == VK_INCOMPLETE);
+
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to get surface formats");
     }
+
+    properties.formats.resize(format_count);
 
     auto present_mode_count = uint32_t {0};
-    result = vkGetPhysicalDeviceSurfacePresentModesKHR(adapter, surface, &present_mode_count, nullptr);
-    if (result != VK_SUCCESS) {
-        return vk_error(result, "Failed to count surface present modes");
-    }
 
-    if (present_mode_count > 0) {
-        properties.present_modes.resize(present_mode_count);
-        result = vkGetPhysicalDeviceSurfacePresentModesKHR(adapter, surface, &present_mode_count, properties.present_modes.data());
+    do {
+        result = vkGetPhysicalDeviceSurfacePresentModesKHR(adapter, surface, &present_mode_count, nullptr);
         if (result != VK_SUCCESS) {
-            return vk_error(result, "Failed to get surface present modes");
+            return vk_error(result, "Failed to count surface present modes");
         }
 
         properties.present_modes.resize(present_mode_count);
+        if (present_mode_count == 0) break;
+
+        result = vkGetPhysicalDeviceSurfacePresentModesKHR(adapter, surface, &present_mode_count, properties.present_modes.data());
+    } while (result == VK_INCOMPLETE);
+
+    if (result != VK_SUCCESS) {
+        return vk_error(result, "Failed to get surface present modes");
     }
+
+    properties.present_modes.resize(present_mode_count);
 
     return properties;
 }
