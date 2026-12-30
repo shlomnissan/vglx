@@ -1,7 +1,7 @@
 from __future__ import annotations
 from ..model import Inventory, Group, Class, Member
 from ..strings import slugify, remove_qualifications
-from .xml_utilities import element_text
+from .xml_utilities import element_text, read_class_xml
 from pathlib import Path
 from typing import  List
 
@@ -39,9 +39,7 @@ def _load_groups(inventory: Inventory, group_ids: List[str], xml_root: Path):
 
 def _load_classes(inventory: Inventory, class_ids: List[str], xml_root: Path):
     for cid in class_ids:
-        root = ET.parse(xml_root / f"{cid}.xml").getroot()
-        el = root.find("compounddef")
-        if el is None: return
+        el = read_class_xml(xml_root, cid)
 
         name = element_text(el.find("compoundname"))
         cls = Class(

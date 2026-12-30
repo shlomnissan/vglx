@@ -5,6 +5,27 @@ from typing import Optional, List
 
 import xml.etree.ElementTree as ET
 
+def read_class_xml(xml_dir: Path, class_id: str):
+    el = ET.parse(xml_dir / f"{class_id}.xml").find("compounddef")
+    if el is None:
+        raise FileNotFoundError(f"compounddef not found in {class_id}.xml")
+
+    refs = el.findall("detaileddescription//simplesect[title='Related enums']//ref[@kindref='member']")
+    if refs:
+        section = ET.SubElement(el, "sectiondef", kind="related")
+        index = ET.parse(xml_dir / "index.xml")
+        for ref in refs:
+            refid = ref.attrib["refid"]
+            group = index.find(f"compound[@kind='group']/member[@kind='enum'][@refid='{refid}']/..")
+            if group is None:
+                continue
+
+            definition = ET.parse(xml_dir / f"{group.attrib['refid']}.xml")
+            enum = definition.find(f"compounddef/sectiondef/memberdef[@id='{refid}']")
+            if enum is not None:
+                section.append(enum)
+    return el
+
 def _read_program_listing(listing: ET.Element, lang: str = "cpp"):
     lines: List[str] = []
     for line in listing.findall("codeline"):

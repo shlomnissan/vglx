@@ -8,7 +8,7 @@ from ..parse.parse_pieces import (
     parse_variable,
 )
 from ..resolver import Resolver
-from .xml_utilities import element_text, bool_attr, read_pieces
+from .xml_utilities import element_text, bool_attr, read_class_xml, read_pieces
 from pathlib import Path
 
 import xml.etree.ElementTree as ET
@@ -38,10 +38,7 @@ def _read_section_description(el: ET.Element, resolver: Resolver):
     return " ".join(read_pieces(para, resolver) for para in el.findall("para"))
 
 def load_class(inventory: Inventory, id: str, xml_dir: Path, resolver: Resolver, sort_variables = False):
-    root = ET.parse(xml_dir / f"{id}.xml").getroot()
-    el = root.find("compounddef")
-    if el is None:
-        raise FileNotFoundError(f"compounddef not found in {id}.xml")
+    el = read_class_xml(xml_dir, id)
 
     # multiple inheritance unsupported
     base_class_id = None
