@@ -41,9 +41,11 @@ public:
     auto operator=(const Impl&) -> Impl& = delete;
     auto operator=(Impl&&) -> Impl& = delete;
 
-    [[nodiscard]] auto Initialize(Window::Impl& window) -> std::expected<void, std::string>;
+    auto Initialize(Window::Impl& window) -> std::expected<void, std::string>;
 
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RenderResult;
+    auto Shutdown() -> RendererResult;
+
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RendererResult;
 
     auto SetViewport(const Viewport& viewport) -> void;
 
@@ -66,8 +68,6 @@ public:
     [[nodiscard]] auto GetDriverInfo() const -> const Renderer::DriverInfo& {
         return info_;
     }
-
-    ~Impl();
 
 private:
     struct BoundDescriptorSets {

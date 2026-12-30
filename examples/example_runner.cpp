@@ -7,7 +7,10 @@
 
 #include "example_runner.hpp"
 
+#include <cstdlib>
 #include <print>
+
+using enum vglx::Renderer::RendererStatus;
 
 auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSettings& settings) -> int {
     auto window = vglx::Window {{
@@ -30,8 +33,8 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
         .shadow_map = settings.shadow_map
     }};
 
-    if (auto result = renderer.Initialize(window); !result.has_value()) {
-        std::println(stderr, "{}", result.error());
+    if (auto result = renderer.Initialize(window); result.status != Success) {
+        std::println(stderr, "{}", result.message);
         return 1;
     }
 
@@ -46,6 +49,8 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
         auto stats = vglx::Stats {};
     #endif
 
+    auto exit_code = 0;
+
     while(!window.ShouldClose()) {
         window.PollEvents();
         scene->Advance(timer.Tick());
@@ -53,12 +58,11 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
     #ifdef VGLX_EXAMPLES_ENABLE_UI
         stats.BeforeRender();
     #endif
-
         const auto result = renderer.Render(scene, camera);
-        if (result.status == vglx::Renderer::RenderStatus::Fatal ||
-            result.status == vglx::Renderer::RenderStatus::InvalidRequest) {
+        if (result.status == Fatal || result.status == InvalidRequest) {
             std::println(stderr, "{}", result.message);
-            return 1;
+            exit_code = 1;
+            break;
         }
 
     #ifdef VGLX_EXAMPLES_ENABLE_UI
@@ -73,5 +77,13 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
         window.SwapBuffers();
     }
 
-    return 0;
+    if (auto result = renderer.Shutdown(); result.status != Success) {
+        std::println(stderr, "{}", result.message);
+        if (result.status == ShutdownPending) {
+            std::exit(EXIT_FAILURE);
+        }
+        return 1;
+    }
+
+    return exit_code;
 }

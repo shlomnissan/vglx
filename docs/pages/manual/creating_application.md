@@ -80,11 +80,14 @@ If CMake reports that it cannot find VGLX return to the [installation guide](/ma
 VGLX is a library, not a framework. You assemble its pieces from your own `main` function. Three objects do most of the work: a [Window](/reference/core/window) that owns the OS surface and event pump, a [Renderer](/reference/core/renderer) that draws to it, and a [Scene](/reference/scene/scene) that holds the world. Wire them together once, then drive them from a per-frame loop.
 
 ```cpp
+#include <cstdlib>
 #include <print>
 
 #include <vglx/vglx.hpp>
 
 using namespace vglx;
+
+using enum vglx::Renderer::RendererStatus;
 
 auto main() -> int {
     auto window = Window {{
@@ -104,16 +107,23 @@ auto main() -> int {
         .clear_color = 0x000000
     }};
 
-    if (auto result = renderer.Initialize(window); !result.has_value()) {
-        std::println(stderr, "{}", result.error());
+    if (auto result = renderer.Initialize(window); result.status != Success) {
+        std::println(stderr, "{}", result.message);
         return 1;
+    }
+
+    if (auto result = renderer.Shutdown(); result.status != Success) {
+        std::println(stderr, "{}", result.message);
+        std::exit(EXIT_FAILURE);
     }
 
     return 0;
 }
 ```
 
-`Window` opens a 1280×720 window with 4× multisampling and v-sync. `Renderer` is initialized with the window so it can size its render targets to the framebuffer and follow it when the window resizes. Both `Initialize` calls return a `std::expected<void, std::string>`. On failure we print the error and exit. There is no hidden runtime catching these errors for you.
+`Window` opens a 1280×720 window with 4× multisampling and v-sync. `Renderer` is initialized with the window so it can size its render targets to the framebuffer and follow it when the window resizes. `Window::Initialize()` returns a `std::expected<void, std::string>`. Renderer operations return a `RendererResult` with a status and diagnostic message. On failure we print the error and exit.
+
+Call `Shutdown()` while the window is still alive. A `ShutdownPending` result keeps the GPU resources alive so the application can call `Shutdown()` again. This standalone example exits the process on a shutdown error.
 
 Build and run. You should briefly see an empty window before the program exits. We still need a camera, a scene, and a loop to keep the window open and put something on screen.
 
@@ -143,7 +153,7 @@ A scene is built from nodes: cameras, meshes, lights, and anything else you plac
 
 A camera is constructed and owned in `main`, then handed to the scene. We use a [PerspectiveCamera](/reference/cameras/perspective_camera) with the window’s aspect ratio. By default the camera starts at the world origin $(0, 0, 0)$, so we push it back along `+Z` to leave the origin in front of it. VGLX uses a right-handed coordinate system.
 
-Add this to `main`, just before the `return`:
+Add this to `main` before the call to `Shutdown()`.
 
 ```cpp
 auto camera = PerspectiveCamera::Create({
@@ -152,6 +162,7 @@ auto camera = PerspectiveCamera::Create({
     .near = 0.1f,
     .far = 1000.0f
 });
+
 camera->transform.Translate({0.0f, 0.0f, 2.5f});
 
 auto scene = std::make_unique<MyScene>(camera.get());
@@ -258,9 +269,12 @@ The complete source code for this example is shown below for reference:
 ```cpp
 #include <vglx/vglx.hpp>
 
+#include <cstdlib>
 #include <print>
 
 using namespace vglx;
+
+using enum vglx::Renderer::RendererStatus;
 
 struct MyScene : public Scene {
     Mesh* mesh {nullptr};
@@ -305,8 +319,9 @@ auto main() -> int {
         .sample_count = 4,
         .clear_color = 0x000000
     }};
-    if (auto result = renderer.Initialize(window); !result.has_value()) {
-        std::println(stderr, "{}", result.error());
+
+    if (auto result = renderer.Initialize(window); result.status != Success) {
+        std::println(stderr, "{}", result.message);
         return 1;
     }
 
@@ -316,6 +331,7 @@ auto main() -> int {
         .near = 0.1f,
         .far = 1000.0f
     });
+
     camera->transform.Translate({0.0f, 0.0f, 2.5f});
 
     auto scene = std::make_unique<MyScene>(camera.get());
@@ -330,6 +346,11 @@ auto main() -> int {
         scene->Advance(timer.Tick());
         renderer.Render(scene.get(), camera.get());
         window.SwapBuffers();
+    }
+
+    if (auto result = renderer.Shutdown(); result.status != Success) {
+        std::println(stderr, "{}", result.message);
+        std::exit(EXIT_FAILURE);
     }
 
     return 0;

@@ -15,8 +15,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace vglx {
@@ -35,21 +35,29 @@ class Window;
  * OpenGL or Vulkan) may exist behind this interface.
  *
  * @code
+ * using enum vglx::Renderer::RendererStatus;
+ *
  * vglx::Renderer renderer({
  *   .clear_color = 0x444444u
  * });
  *
- * auto ok = renderer.Initialize(window);
- * if (!ok) {
- *   HandleError(ok.error());
+ * if (auto result = renderer.Initialize(window); result.status != Success) {
+ *   std::println(stderr, "{}", result.message);
+ *   return 1;
+ * }
+ *
+ * // Render frames here
+ *
+ * if (auto result = renderer.Shutdown(); result.status != Success) {
+ *   HandleShutdownError(renderer, result);
  * }
  * @endcode
  *
  * Once initialized, the renderer reads the framebuffer size and content scale
  * from the window at the start of every frame, so the viewport follows window
  * resizes without any user code. Call @ref SetViewport only to draw into a
- * sub-region of the framebuffer. The renderer must be destroyed before the
- * window it was initialized with.
+ * sub-region of the framebuffer. Complete @ref Shutdown before destroying
+ * the renderer or its window.
  *
  * @ingroup CoreGroup
  */
@@ -72,13 +80,15 @@ public:
         PCF ///< Percentage-closer filtered (PCF) shadows with soft edges.
     };
 
-    /// @brief Possible outcomes of a call to @ref Render.
-    enum class RenderStatus {
-        Success, ///< Frame submitted successfully.
-        Skipped, ///< Scene drawing was skipped. A cleared frame may have been presented. Rendering may continue.
-        Recovering, ///< Renderer recovery is pending; continue calling Render.
-        InvalidRequest, ///< Correct the request or initialize the renderer before retrying.
-        Fatal ///< This renderer instance cannot continue rendering.
+    /// @brief Possible outcomes of @ref Initialize, @ref Render, and @ref Shutdown.
+    enum class RendererStatus {
+        Success, ///< The requested operation completed successfully.
+        Skipped, ///< Scene drawing was skipped. Rendering may continue.
+        Recovering, ///< Renderer recovery is pending. Continue calling Render.
+        InvalidRequest, ///< Correct the request or initialize before retrying.
+        Fatal, ///< Rendering cannot continue.
+        ShutdownPending, ///< Shutdown failed. Keep the renderer and window alive until completes.
+        InitializationFailed ///< Backend setup failed. Initialization can be retried.
     };
 
     /// @brief Parameters for constructing a @ref Renderer object.
@@ -126,9 +136,9 @@ public:
         auto operator==(const Viewport&) const -> bool = default;
     };
 
-    /// @brief Render status and diagnostic details returned by @ref Render.
-    struct RenderResult {
-        RenderStatus status; ///< Outcome of the render call.
+    /// @brief Status and diagnostic details returned by @ref Initialize, @ref Render, and @ref Shutdown.
+    struct RendererResult {
+        RendererStatus status; ///< Outcome of the operation.
         std::string message; ///< Diagnostic details, empty on success.
     };
 
@@ -154,12 +164,26 @@ public:
      * The window must be initialized first. From this point on the renderer
      * reads the framebuffer size and content scale from the window at the
      * start of every frame that targets the default framebuffer so resizes
-     * are handled automatically. The renderer keeps a reference to the window
-     * for its lifetime and must be destroyed before it.
+     * are handled automatically. The window must remain alive until @ref Shutdown completes.
      *
      * @param window The window whose framebuffer the renderer presents to.
+     * @return Success when ready to render, InvalidRequest if already initialized or
+     * shutdown has started, or InitializationFailed if backend setup failed.
      */
-    [[nodiscard]] auto Initialize(Window& window) -> std::expected<void, std::string>;
+    [[nodiscard]] auto Initialize(Window& window) -> RendererResult;
+
+    /**
+     * @brief Ends rendering and releases the renderer's GPU resources.
+     *
+     * Call while the window is alive and, for OpenGL, its context is current.
+     * A successfully initialized renderer must complete shutdown before destruction.
+     * Once shutdown starts, further calls to Initialize or Render are rejected.
+     *
+     * @return Success when resources have been released, including repeated calls
+     * and calls before initialization. Fatal reports device loss with cleanup complete.
+     * ShutdownPending leaves resources intact so the caller can retry Shutdown.
+     */
+    [[nodiscard]] auto Shutdown() -> RendererResult;
 
     /**
      * @brief Renders the given scene from the specified camera.
@@ -179,7 +203,7 @@ public:
      * for default framebuffer.
      * @return Frame status and diagnostic details. Successful results have an empty message.
      */
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> RenderResult;
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> RendererResult;
 
     /**
      * @brief Pins the viewport to an explicit rectangle.
@@ -244,17 +268,13 @@ public:
 
     /**
      * @brief Returns hardware limits reported by the rendering backend.
-     *
-     * Must be called after @ref Initialize has succeeded.
      */
-    [[nodiscard]] auto GetLimits() const -> const Limits&;
+    [[nodiscard]] auto GetLimits() const -> Limits;
 
     /**
      * @brief Returns driver and hardware identity strings reported by the rendering backend.
-     *
-     * Must be called after @ref Initialize has succeeded.
      */
-    [[nodiscard]] auto GetDriverInfo() const -> const DriverInfo&;
+    [[nodiscard]] auto GetDriverInfo() const -> DriverInfo;
 
     virtual ~Renderer();
 
@@ -262,6 +282,9 @@ private:
     /// @cond INTERNAL
     class Impl;
     std::unique_ptr<Impl> impl_;
+    Parameters params_;
+    std::optional<Viewport> viewport_;
+    bool shutdown_started_ {false};
     /// @endcond
 };
 

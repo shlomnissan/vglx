@@ -58,9 +58,12 @@ While the engine is pre-`1.0.0`, minor releases may include breaking API changes
 ```cpp
 #include <vglx/vglx.hpp>
 
+#include <cstdlib>
 #include <print>
 
 using namespace vglx;
+
+using enum vglx::Renderer::RendererStatus;
 
 auto main() -> int {
     auto window = Window {{
@@ -79,8 +82,8 @@ auto main() -> int {
         .sample_count = 4,
     }};
 
-    if (auto result = renderer.Initialize(window); !result.has_value()) {
-        std::println(stderr, "{}", result.error());
+    if (auto result = renderer.Initialize(window); result.status != Success) {
+        std::println(stderr, "{}", result.message);
         return 1;
     }
 
@@ -113,6 +116,11 @@ auto main() -> int {
         scene->Advance(timer.Tick());
         renderer.Render(scene.get(), camera.get());
         window.SwapBuffers();
+    }
+
+    if (auto result = renderer.Shutdown(); result.status != Success) {
+        std::println(stderr, "{}", result.message);
+        std::exit(EXIT_FAILURE);
     }
 
     return 0;

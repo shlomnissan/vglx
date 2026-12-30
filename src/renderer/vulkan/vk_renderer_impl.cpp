@@ -21,7 +21,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <exception>
 #include <format>
 #include <memory>
 #include <optional>
@@ -125,10 +124,6 @@ auto is_out_of_memory(std::optional<VkResult> result) -> bool {
 Renderer::Impl::Impl(const Renderer::Parameters& params) : params_(params) {}
 
 auto Renderer::Impl::Initialize(Window::Impl& window) -> std::expected<void, std::string> {
-    if (window_ != nullptr) {
-        return std::unexpected("Vulkan renderer is already initialized");
-    }
-
     const auto fail = [this](std::string message) -> std::expected<void, std::string> {
         Destroy();
         return std::unexpected(std::move(message));
@@ -518,26 +513,22 @@ auto Renderer::Impl::RenderObject(VkCommandBuffer command_buffer, const Renderab
     return true;
 }
 
-auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RenderResult {
-    const auto fail = [this](std::string message) -> RenderResult {
+auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) -> Renderer::RendererResult {
+    const auto fail = [this](std::string message) -> RendererResult {
         fatal_error_ = std::move(message);
-        return {.status = RenderStatus::Fatal, .message = *fatal_error_};
+        return {.status = RendererStatus::Fatal, .message = *fatal_error_};
     };
 
-    const auto invalid = [this](std::string message) -> RenderResult {
-        return {.status = RenderStatus::InvalidRequest, .message = std::move(message)};
+    const auto invalid = [this](std::string message) -> RendererResult {
+        return {.status = RendererStatus::InvalidRequest, .message = std::move(message)};
     };
 
-    const auto skip = [](std::string message) -> RenderResult {
-        return {.status = RenderStatus::Skipped, .message = std::move(message)};
+    const auto skip = [](std::string message) -> RendererResult {
+        return {.status = RendererStatus::Skipped, .message = std::move(message)};
     };
 
     if (fatal_error_) {
         return fail(*fatal_error_);
-    }
-
-    if (window_ == nullptr) {
-        return invalid("Vulkan renderer is not initialized");
     }
 
     if (target != nullptr) {
@@ -587,7 +578,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
         if (!swapchain.has_value()) return fail(swapchain.error().message);
         if (!swapchain.value()) {
-            return {.status = RenderStatus::Recovering, .message = "Waiting for a nonzero surface extent to recreate the swapchain"};
+            return {
+                .status = RendererStatus::Recovering,
+                .message = "Waiting for a nonzero surface extent to recreate the swapchain"
+            };
         }
 
         vk_destroy_swapchain(device_, swapchain_);
@@ -602,7 +596,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     const auto viewport = get_viewport(device_, swapchain_.extent, viewport_);
     if (!viewport.has_value()) {
-        return {.status = RenderStatus::InvalidRequest, .message = "Invalid viewport dimensions or bounds"};
+        return {
+            .status = RendererStatus::InvalidRequest,
+            .message = "Invalid viewport dimensions or bounds"
+        };
     }
 
     auto next_image = vk_acquire_next_image(device_, swapchain_, frame);
@@ -613,7 +610,10 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
 
     if (!next_image.value().has_value()) {
         recreate_swapchain_ = true;
-        return {.status = RenderStatus::Recovering, .message = "Swapchain is out of date; recreation scheduled"};
+        return {
+            .status = RendererStatus::Recovering,
+            .message = "Swapchain is out of date, recreation scheduled"
+        };
     }
 
     auto command_result = vk_command_begin_recording(frame.upload_command_buffer);
@@ -759,7 +759,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
     if (presentation_result.value() != VulkanPresentationResult::Presented) {
         recreate_swapchain_ = true;
         return {
-            .status = RenderStatus::Recovering,
+            .status = RendererStatus::Recovering,
             .message = presentation_result.value() == VulkanPresentationResult::Suboptimal
                 ? "Swapchain is suboptimal, recreation scheduled"
                 : "Swapchain is out of date, recreation scheduled"
@@ -770,7 +770,7 @@ auto Renderer::Impl::Render(Scene* scene, Camera* camera, RenderTarget* target) 
         return skip(drawn.error().message);
     }
 
-    return {.status = RenderStatus::Success};
+    return {.status = RendererStatus::Success};
 }
 
 auto Renderer::Impl::SetViewport(const Viewport& viewport) -> void {
@@ -787,13 +787,31 @@ auto Renderer::Impl::SetExposure(float exposure) -> void {}
 
 auto Renderer::Impl::SetShadowMap(ShadowMap shadow_map) -> void {}
 
+auto Renderer::Impl::Shutdown() -> RendererResult {
+    const auto result = vkDeviceWaitIdle(device_.handle);
+    if (result != VK_SUCCESS &&
+         result != VK_ERROR_DEVICE_LOST) {
+        return
+        {
+            .status = RendererStatus::ShutdownPending,
+            .message = std::format("Failed to wait for the device during shutdown: {}", string_VkResult(result))
+        };
+    }
+
+    Destroy();
+
+    if (result == VK_ERROR_DEVICE_LOST) {
+        return {
+            .status = RendererStatus::Fatal,
+            .message = "Device lost during shutdown (VK_ERROR_DEVICE_LOST)"
+        };
+    }
+
+    return {.status = RendererStatus::Success};
+}
+
 auto Renderer::Impl::Destroy() -> void {
     if (device_.handle != VK_NULL_HANDLE) {
-        const auto result = vkDeviceWaitIdle(device_.handle);
-        if (result != VK_SUCCESS && result != VK_ERROR_DEVICE_LOST) {
-            std::terminate();
-        }
-
         geometry_buffers_.Destroy();
         samplers_.Destroy();
         images_.Destroy();
@@ -816,10 +834,6 @@ auto Renderer::Impl::Destroy() -> void {
 
     swapchain_requested_extent_ = {};
     window_ = nullptr;
-}
-
-Renderer::Impl::~Impl() {
-    Destroy();
 }
 
 }

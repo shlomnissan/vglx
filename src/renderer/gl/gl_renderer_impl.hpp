@@ -65,7 +65,7 @@ public:
 
     [[nodiscard]] auto Initialize(Window::Impl& window) -> std::expected<void, std::string>;
 
-    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RenderResult;
+    auto Render(Scene* scene, Camera* camera, RenderTarget* target = nullptr) -> Renderer::RendererResult;
 
     auto SetViewport(const Viewport& viewport) -> void;
 
