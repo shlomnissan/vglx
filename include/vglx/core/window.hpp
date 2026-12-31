@@ -57,7 +57,6 @@ using ResizeCallback = std::function<void(const ResizeParameters& params)>;
  *   .title = "My App",
  *   .width = 1920,
  *   .height = 1080,
- *   .antialiasing = 4,
  *   .vsync = true
  * });
  *

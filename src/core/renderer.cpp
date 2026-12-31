@@ -25,19 +25,13 @@ namespace vglx {
 
 Renderer::Renderer(const Renderer::Parameters& params) : params_(params) {}
 
-auto Renderer::Initialize(Window& window) -> RendererResult {
+auto Renderer::Initialize(Window& window) -> std::expected<void, std::string> {
     if (shutdown_started_) {
-        return {
-            .status = RendererStatus::InvalidRequest,
-            .message = "Renderer shutdown has started"
-        };
+        return std::unexpected("Renderer shutdown has started");
     }
 
     if (impl_) {
-        return {
-            .status = RendererStatus::InvalidRequest,
-            .message = "Renderer is already initialized"
-        };
+        return std::unexpected("Renderer is already initialized");
     }
 
     auto impl = std::make_unique<Impl>(params_);
@@ -46,15 +40,12 @@ auto Renderer::Initialize(Window& window) -> RendererResult {
     }
 
     if (auto result = impl->Initialize(*window.impl_); !result.has_value()) {
-        return {
-            .status = RendererStatus::InitializationFailed,
-            .message = std::move(result.error())
-        };
+        return result;
     }
 
     impl_ = std::move(impl);
 
-    return {.status = RendererStatus::Success};
+    return {};
 }
 
 auto Renderer::Shutdown() -> RendererResult {

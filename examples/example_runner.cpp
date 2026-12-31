@@ -33,8 +33,8 @@ auto run_example(ExampleScene* scene, vglx::Camera* camera, const ExampleSetting
         .shadow_map = settings.shadow_map
     }};
 
-    if (auto result = renderer.Initialize(window); result.status != Success) {
-        std::println(stderr, "{}", result.message);
+    if (auto result = renderer.Initialize(window); !result.has_value()) {
+        std::println(stderr, "{}", result.error());
         return 1;
     }
 

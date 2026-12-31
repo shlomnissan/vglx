@@ -107,8 +107,8 @@ auto main() -> int {
         .clear_color = 0x000000
     }};
 
-    if (auto result = renderer.Initialize(window); result.status != Success) {
-        std::println(stderr, "{}", result.message);
+    if (auto result = renderer.Initialize(window); !result.has_value()) {
+        std::println(stderr, "{}", result.error());
         return 1;
     }
 
@@ -121,7 +121,7 @@ auto main() -> int {
 }
 ```
 
-`Window` opens a 1280×720 window with 4× multisampling and v-sync. `Renderer` is initialized with the window so it can size its render targets to the framebuffer and follow it when the window resizes. `Window::Initialize()` returns a `std::expected<void, std::string>`. Renderer operations return a `RendererResult` with a status and diagnostic message. On failure we print the error and exit.
+`Window` opens a 1280×720 window with v-sync. `Renderer` requests 4× multisampling and uses the window to size its render targets when the framebuffer resizes. Both `Initialize()` calls return `std::expected<void, std::string>`. On failure we print the error and exit.
 
 Call `Shutdown()` while the window is still alive. A `ShutdownPending` result keeps the GPU resources alive so the application can call `Shutdown()` again. This standalone example exits the process on a shutdown error.
 
@@ -320,8 +320,8 @@ auto main() -> int {
         .clear_color = 0x000000
     }};
 
-    if (auto result = renderer.Initialize(window); result.status != Success) {
-        std::println(stderr, "{}", result.message);
+    if (auto result = renderer.Initialize(window); !result.has_value()) {
+        std::println(stderr, "{}", result.error());
         return 1;
     }
 

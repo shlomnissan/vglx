@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,8 +42,8 @@ class Window;
  *   .clear_color = 0x444444u
  * });
  *
- * if (auto result = renderer.Initialize(window); result.status != Success) {
- *   std::println(stderr, "{}", result.message);
+ * if (auto result = renderer.Initialize(window); !result.has_value()) {
+ *   std::println(stderr, "{}", result.error());
  *   return 1;
  * }
  *
@@ -80,15 +81,14 @@ public:
         PCF ///< Percentage-closer filtered (PCF) shadows with soft edges.
     };
 
-    /// @brief Possible outcomes of @ref Initialize, @ref Render, and @ref Shutdown.
+    /// @brief Possible outcomes of @ref Render and @ref Shutdown.
     enum class RendererStatus {
         Success, ///< The requested operation completed successfully.
         Skipped, ///< Scene drawing was skipped. Rendering may continue.
         Recovering, ///< Renderer recovery is pending. Continue calling Render.
         InvalidRequest, ///< Correct the request or initialize before retrying.
         Fatal, ///< Rendering cannot continue.
-        ShutdownPending, ///< Shutdown failed. Keep the renderer and window alive until completes.
-        InitializationFailed ///< Backend setup failed. Initialization can be retried.
+        ShutdownPending ///< Keep the renderer and window alive and retry shutdown.
     };
 
     /// @brief Parameters for constructing a @ref Renderer object.
@@ -136,7 +136,7 @@ public:
         auto operator==(const Viewport&) const -> bool = default;
     };
 
-    /// @brief Status and diagnostic details returned by @ref Initialize, @ref Render, and @ref Shutdown.
+    /// @brief Status and diagnostic details returned by @ref Render and @ref Shutdown.
     struct RendererResult {
         RendererStatus status; ///< Outcome of the operation.
         std::string message; ///< Diagnostic details, empty on success.
@@ -167,10 +167,10 @@ public:
      * are handled automatically. The window must remain alive until @ref Shutdown completes.
      *
      * @param window The window whose framebuffer the renderer presents to.
-     * @return Success when ready to render, InvalidRequest if already initialized or
-     * shutdown has started, or InitializationFailed if backend setup failed.
+     * @return An empty value when ready to render, or an error message if the renderer
+     * is already initialized, shutdown has started, or backend setup fails.
      */
-    [[nodiscard]] auto Initialize(Window& window) -> RendererResult;
+    [[nodiscard]] auto Initialize(Window& window) -> std::expected<void, std::string>;
 
     /**
      * @brief Ends rendering and releases the renderer's GPU resources.

@@ -82,8 +82,8 @@ auto main() -> int {
         .sample_count = 4,
     }};
 
-    if (auto result = renderer.Initialize(window); result.status != Success) {
-        std::println(stderr, "{}", result.message);
+    if (auto result = renderer.Initialize(window); !result.has_value()) {
+        std::println(stderr, "{}", result.error());
         return 1;
     }
 
