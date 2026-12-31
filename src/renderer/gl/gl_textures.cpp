@@ -122,6 +122,11 @@ auto GLTextures::GetTextureId(const std::shared_ptr<Texture>& texture) -> GLuint
         return it->second;
     }
 
+    if (texture->GetType() == Texture::Type::DynamicTexture2D) {
+        const auto& dynamic = static_cast<const DynamicTexture2D&>(*texture);
+        if (!dynamic.ValidateMipChain()) return 0u;
+    }
+
     const auto texture_id = GenerateTexture(texture.get());
     cache_.emplace(texture->UUID(), texture_id);
 

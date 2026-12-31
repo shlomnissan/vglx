@@ -126,6 +126,8 @@ struct VulkanParamsCopyBufferToImage {
     VkImage dst_image;
     VkDeviceSize src_offset;
     VkExtent2D extent;
+    VkOffset2D dst_offset {};
+    uint32_t mip_level {0};
 };
 
 struct VulkanParamsCopyToBuffer {

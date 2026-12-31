@@ -140,7 +140,12 @@ auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
 auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params) -> void {
     const auto region = VkBufferImageCopy {
         .bufferOffset = params.src_offset,
-        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = params.mip_level,
+            .layerCount = 1
+        },
+        .imageOffset = {params.dst_offset.x, params.dst_offset.y, 0},
         .imageExtent = {params.extent.width, params.extent.height, 1}
     };
 

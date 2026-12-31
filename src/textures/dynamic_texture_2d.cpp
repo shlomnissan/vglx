@@ -9,17 +9,11 @@
 
 #include "utilities/logger.hpp"
 
+#include <algorithm>
+#include <bit>
+#include <utility>
+
 namespace vglx {
-
-namespace {
-
-auto mip_dimensions(const DynamicTexture2D& tex, unsigned int mip_level) {
-    const auto w = std::max(1, tex.width  >> mip_level);
-    const auto h = std::max(1, tex.height >> mip_level);
-    return std::pair {w, h};
-}
-
-}
 
 DynamicTexture2D::DynamicTexture2D(const Parameters& params) :
     width(params.width),
@@ -34,6 +28,20 @@ DynamicTexture2D::DynamicTexture2D(const Parameters& params) :
     mag_filter = MagFilter::Nearest;
 }
 
+auto DynamicTexture2D::ValidateMipChain() const -> bool {
+    const auto max_mips = std::bit_width(static_cast<unsigned>(std::max(width, height)));
+    if (width > 0 && height > 0 && mips > 0 && std::cmp_less_equal(mips, max_mips)) {
+        return true;
+    }
+
+    Logger::Log(
+        LogLevel::Error, "Invalid dynamic texture {}: {} x {} with {} mip levels",
+        DisplayName(), width, height, mips
+    );
+
+    return false;
+}
+
 auto DynamicTexture2D::UpdateSubregion(
     unsigned int mip_level,
     int x,
@@ -42,6 +50,8 @@ auto DynamicTexture2D::UpdateSubregion(
     int h,
     std::span<const std::uint8_t> data
 ) -> void {
+    if (!ValidateMipChain()) return;
+
     if (mip_level >= mips) {
         Logger::Log(
             LogLevel::Error,
@@ -60,23 +70,24 @@ auto DynamicTexture2D::UpdateSubregion(
         return;
     }
 
-    const auto [mw, mh] = mip_dimensions(*this, mip_level);
-    if (x < 0 || y < 0 || x + w > mw || y + h > mh) {
+    const auto mip_width = std::max(1, width >> mip_level);
+    const auto mip_height = std::max(1, height >> mip_level);
+    if (x < 0 || y < 0 || x > mip_width - w || y > mip_height - h) {
         Logger::Log(
             LogLevel::Error,
             "UpdateSubregion failed for texture {}: subregion exceeds mip {} dimensions ({} x {})",
-            DisplayName(), mip_level, mw, mh
+            DisplayName(), mip_level, mip_width, mip_height
         );
         return;
     }
 
     const auto bpp = bytes_per_pixel(format);
-    const auto expected = static_cast<std::size_t>(w) * h * bpp;
-    if (static_cast<int>(data.size()) != expected) {
+    const auto pixels = static_cast<std::uint64_t>(w) * h;
+    if (data.size() % bpp != 0 || data.size() / bpp != pixels) {
         Logger::Log(
             LogLevel::Error,
-            "UpdateSubregion failed for texture {}: data size mismatch (got {} bytes, expected {} bytes)",
-            DisplayName(), data.size(), expected
+            "UpdateSubregion failed for texture {}: got {} bytes for {} pixels at {} bytes per pixel",
+            DisplayName(), data.size(), pixels, bpp
         );
         return;
     }
