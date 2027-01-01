@@ -111,9 +111,9 @@ auto get_unlit_material(UnlitMaterial& material) -> VKMaterialInfo {
     const auto use_alpha_test = material.alpha_test > 0.0f;
 
     auto textures = MaterialTextures {};
-    textures[std::to_underlying(VKTextureMap::BaseColorMap)] = material.texture_map.get();
+    textures[std::to_underlying(VKTextureMap::BaseColorMap)] = material.texture_map;
     if (material.transparent || use_alpha_test) {
-        textures[std::to_underlying(VKTextureMap::AlphaMap)] = material.alpha_map.get();
+        textures[std::to_underlying(VKTextureMap::AlphaMap)] = material.alpha_map;
     }
 
     const auto use_base_color_map = textures[std::to_underlying(VKTextureMap::BaseColorMap)] != nullptr;
@@ -142,7 +142,7 @@ auto get_unlit_material(UnlitMaterial& material) -> VKMaterialInfo {
             .fog = material.fog,
             .uv_transform = UniformMatrix3 {material.uv_transform.Get()}
         },
-        .textures = textures
+        .textures = std::move(textures)
     };
 }
 

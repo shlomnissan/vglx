@@ -8,9 +8,7 @@
 #pragma once
 
 #include "renderer/vulkan/driver/vk_types.hpp"
-#include "utilities/hash.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -23,32 +21,16 @@ struct VKFrame;
 class Texture;
 
 struct VKImages {
-    struct Key {
-        const Image* source;
-        VkFormat format;
-        uint32_t mip_levels;
-
-        auto operator==(const Key&) const -> bool = default;
-    };
-
-    struct KeyHash {
-        auto operator()(const Key& key) const -> std::size_t {
-            auto hash = std::size_t {0};
-            HashCombine(hash, key.source);
-            HashCombine(hash, key.format);
-            HashCombine(hash, key.mip_levels);
-            return hash;
-        }
-    };
-
     struct Entry {
+        std::weak_ptr<Texture> texture;
         std::weak_ptr<Image> source;
+        uint32_t mip_levels;
         std::shared_ptr<VulkanImage> image;
     };
 
     const VulkanDevice& device;
 
-    std::unordered_map<Key, Entry, KeyHash> cache {};
+    std::unordered_map<const Texture*, Entry> cache {};
 
     explicit VKImages(const VulkanDevice& device) : device(device) {}
 
@@ -58,7 +40,7 @@ struct VKImages {
     auto operator=(const VKImages&) -> VKImages& = delete;
     auto operator=(VKImages&&) -> VKImages& = delete;
 
-    auto GetOrUploadImage(const Texture& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+    auto GetOrUploadImage(const std::shared_ptr<Texture>& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
 
     auto Collect() -> void;
 

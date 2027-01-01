@@ -23,37 +23,43 @@ namespace {
 
 constexpr auto kBytesPerPixel = 4;
 
+auto matches_texture(const VKImages::Entry& entry, const Texture2D& texture, VkFormat format, uint32_t mip_levels) -> bool {
+    return entry.texture.lock().get() == &texture &&
+           entry.source.lock() == texture.image &&
+           entry.image->format == format &&
+           entry.mip_levels == mip_levels;
 }
 
-auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>> {
-    if (texture.Disposed()) {
+}
+
+auto VKImages::GetOrUploadImage(const std::shared_ptr<Texture>& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>> {
+    if (texture->Disposed()) {
         return vk_error("Cannot use a disposed texture");
     }
 
-    if (texture.GetType() != Texture::Type::Texture2D) {
+    if (texture->GetType() != Texture::Type::Texture2D) {
         return vk_error("Texture upload requires a Texture2D");
     }
 
-    if (texture.format != Texture::Format::RGBA8 && texture.format != Texture::Format::SRGBA8) {
+    if (texture->format != Texture::Format::RGBA8 && texture->format != Texture::Format::SRGBA8) {
         return vk_error("Texture upload requires an RGBA8 format");
     }
 
-    const auto format = texture.color_space == Texture::ColorSpace::sRGB
+    const auto format = texture->color_space == Texture::ColorSpace::sRGB
         ? VK_FORMAT_R8G8B8A8_SRGB
         : VK_FORMAT_R8G8B8A8_UNORM;
 
-    const auto& source = static_cast<const Texture2D&>(texture).image;
+    const auto& texture_2d = static_cast<const Texture2D&>(*texture);
+    const auto& source = texture_2d.image;
     if (!source) return vk_error("Missing texture image");
 
     auto mip_levels = uint32_t {1u};
-    if (texture.generate_mipmaps) {
+    if (texture->generate_mipmaps) {
         mip_levels = static_cast<uint32_t>(std::bit_width(std::max(source->width, source->height)));
     }
 
-    const auto key = Key {source.get(), format, mip_levels};
-
-    auto it = cache.find(key);
-    if (it != cache.end() && !it->second.source.expired()) {
+    const auto it = cache.find(texture.get());
+    if (it != cache.end() && matches_texture(it->second, texture_2d, format, mip_levels)) {
         frame.retained_images.emplace_back(it->second.image);
         return it->second.image;
     }
@@ -161,14 +167,20 @@ auto VKImages::GetOrUploadImage(const Texture& texture, VKFrame& frame) -> Vulka
         .base_level = mip_levels - 1
     });
 
-    cache.insert_or_assign(key, Entry {.source = source, .image = shared_image});
+    cache.insert_or_assign(texture.get(), Entry {
+        .texture = texture,
+        .source = source,
+        .mip_levels = mip_levels,
+        .image = shared_image
+    });
 
     return shared_image;
 }
 
 auto VKImages::Collect() -> void {
     std::erase_if(cache, [](const auto& entry) {
-        return entry.second.source.expired();
+        const auto texture = entry.second.texture.lock();
+        return !texture || texture->Disposed() || entry.second.source.expired();
     });
 }
 

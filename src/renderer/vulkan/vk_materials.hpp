@@ -52,7 +52,7 @@ enum class VKTextureMap : uint32_t {
     Count
 };
 
-using MaterialTextures = std::array<const Texture*, std::to_underlying(VKTextureMap::Count)>;
+using MaterialTextures = std::array<std::shared_ptr<Texture>, std::to_underlying(VKTextureMap::Count)>;
 
 struct VKMaterialState {
     VulkanBlendState blend {};

@@ -80,7 +80,7 @@ struct VKFrame {
         std::span<const TextureBinding> textures = {}
     ) -> VulkanResult<VkDescriptorSet>;
 
-    auto GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo>;
+    auto GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const std::shared_ptr<Texture>& texture) -> VulkanResult<VkDescriptorImageInfo>;
 
     auto GetUploadCommandBuffer() -> VkCommandBuffer;
 

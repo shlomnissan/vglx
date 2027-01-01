@@ -124,7 +124,7 @@ auto VKFrame::GetMaterialDescriptorSet(MaterialDescriptorSetParameters params) -
             return vk_error(std::format("Missing material texture for binding {}", binding.binding));
         }
 
-        auto texture = GetTextureDescriptorInfo(params.images, params.samplers, *textures[binding.binding]);
+        auto texture = GetTextureDescriptorInfo(params.images, params.samplers, textures[binding.binding]);
         if (!texture.has_value()) {
             return std::unexpected(texture.error());
         }
@@ -211,13 +211,13 @@ auto VKFrame::PrepareDescriptorSet(
     return descriptor_set;
 }
 
-auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const Texture& texture) -> VulkanResult<VkDescriptorImageInfo> {
+auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const std::shared_ptr<Texture>& texture) -> VulkanResult<VkDescriptorImageInfo> {
     auto image = images.GetOrUploadImage(texture, *this);
     if (!image.has_value()) {
         return std::unexpected(image.error());
     }
 
-    auto sampler = samplers.GetOrCreateSampler(texture);
+    auto sampler = samplers.GetOrCreateSampler(*texture);
     if (!sampler.has_value()) {
         return std::unexpected(sampler.error());
     }
