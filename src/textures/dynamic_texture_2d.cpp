@@ -34,7 +34,7 @@ auto DynamicTexture2D::ValidateMipChain() const -> bool {
         return true;
     }
 
-    Logger::Log(
+    Logger::LogOnce(
         LogLevel::Error, "Invalid dynamic texture {}: {} x {} with {} mip levels",
         DisplayName(), width, height, mips
     );

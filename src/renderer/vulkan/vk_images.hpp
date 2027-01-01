@@ -18,7 +18,9 @@ namespace vglx {
 struct Image;
 struct VKFrame;
 
+class DynamicTexture2D;
 class Texture;
+class Texture2D;
 
 struct VKImages {
     struct Entry {
@@ -40,7 +42,11 @@ struct VKImages {
     auto operator=(const VKImages&) -> VKImages& = delete;
     auto operator=(VKImages&&) -> VKImages& = delete;
 
-    auto GetOrUploadImage(const std::shared_ptr<Texture>& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+    auto GetOrCreateImage(const std::shared_ptr<Texture>& texture, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+
+    auto GetOrCreateStaticImage(const std::shared_ptr<Texture2D>& texture, VkFormat format, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
+
+    auto GetOrCreateDynamicImage(const std::shared_ptr<DynamicTexture2D>& texture, VkFormat format, VKFrame& frame) -> VulkanResult<std::shared_ptr<VulkanImage>>;
 
     auto Collect() -> void;
 

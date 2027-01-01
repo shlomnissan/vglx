@@ -212,7 +212,7 @@ auto VKFrame::PrepareDescriptorSet(
 }
 
 auto VKFrame::GetTextureDescriptorInfo(VKImages& images, VKSamplers& samplers, const std::shared_ptr<Texture>& texture) -> VulkanResult<VkDescriptorImageInfo> {
-    auto image = images.GetOrUploadImage(texture, *this);
+    auto image = images.GetOrCreateImage(texture, *this);
     if (!image.has_value()) {
         return std::unexpected(image.error());
     }

@@ -127,6 +127,16 @@ auto vk_command_end_recording(VkCommandBuffer command_buffer) -> VulkanResult<vo
     return {};
 }
 
+auto vk_command_clear_color_image(VkCommandBuffer command_buffer, VkImage image, const VkClearColorValue& color) -> void {
+    auto range = VkImageSubresourceRange {
+        .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .levelCount = VK_REMAINING_MIP_LEVELS,
+        .layerCount = VK_REMAINING_ARRAY_LAYERS
+    };
+
+    vkCmdClearColorImage(command_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1, &range);
+}
+
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void {
     const auto region = VkBufferCopy {
         .srcOffset = params.src_offset,

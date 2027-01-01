@@ -32,6 +32,8 @@ auto vk_command_begin_recording(VkCommandBuffer command_buffer, VkCommandBufferU
 
 auto vk_command_bind_descriptor_set(const VulkanParamsBindDescriptorSet& params) -> void;
 
+auto vk_command_clear_color_image(VkCommandBuffer command_buffer, VkImage image, const VkClearColorValue& color) -> void;
+
 auto vk_command_copy_buffer(const VulkanParamsCopyBuffer& params) -> void;
 
 auto vk_command_copy_buffer_to_image(const VulkanParamsCopyBufferToImage& params) -> void;

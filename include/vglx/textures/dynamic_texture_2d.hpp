@@ -141,6 +141,8 @@ private:
     };
 
     friend class GLTextures;
+    friend struct VKImages;
+
     std::vector<PendingUpdate> pending_;
 
     [[nodiscard]] auto ValidateMipChain() const -> bool;
